@@ -1,4 +1,8 @@
-# Recommender — End-to-End MLOps Recommendation System
+# End-to-End Recommendation System — Learning & Engineering Portfolio
+
+**Maintainer:** Snigdha Reddy Komrelly ([GitHub](https://github.com/snigdhareddyyyy-droid))
+
+This project builds on the existing MIT-licensed implementation by Harsh Rao. The original license and history are retained. This development branch is focused on independently understanding, reproducing, testing, and extending the recommendation pipeline. See [the development roadmap](docs/development_roadmap.md) for planned work and verification status.
 
 A production-grade movie recommendation system on **MovieLens-25M**, built as a
 two-stage **retrieval + re-ranking** pipeline with a complete MLOps lifecycle:
@@ -11,7 +15,9 @@ serving on Kubernetes, A/B testing, drift detection, and full observability.
 
 ---
 
-## Highlights
+## Inherited architecture and reported highlights
+
+The following performance figures are reported by the original repository; they have not yet been independently reproduced in this extension.
 
 - **Recall@10 = 0.41 (+18%)** over a matrix-factorization baseline, achieved with a
   two-tower embedding retrieval model and an XGBoost re-ranking stage.
@@ -26,7 +32,7 @@ serving on Kubernetes, A/B testing, drift detection, and full observability.
 - **Drift detection** with Evidently AI and **monitoring dashboards with alerting**
   via Prometheus and Grafana.
 
-## Results
+## Reported upstream results (reproduction pending)
 
 | Model                              | Recall@10 | NDCG@10 | p99 latency |
 | ---------------------------------- | --------- | ------- | ----------- |
@@ -89,9 +95,11 @@ make features           # distributed Spark feature engineering
 ### 3. Train
 
 ```bash
-make train-retrieval    # two-tower retrieval (logs to MLflow)
-make index              # build the FAISS ANN index
-make train-ranker       # XGBoost re-ranking stage
+docker compose up -d mlflow  # Start the configured tracking server
+make train-retrieval         # two-tower retrieval (logs to MLflow)
+make index                   # build the FAISS ANN index
+python -m recsys.retrieval.generate_candidates  # ranker training data
+make train-ranker            # XGBoost re-ranking stage
 ```
 
 ### 4. Evaluate & A/B test
