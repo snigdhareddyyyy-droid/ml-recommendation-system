@@ -131,7 +131,6 @@ def main() -> None:
         holdout_days=cfg.data.test_holdout_days,
     )
 
-    splits = temporal_split(ratings, cfg.data.test_holdout_days)
     for name, frame in splits.items():
         frame.to_parquet(out / f"{name}.parquet", index=False)
         log.info("%s: %d rows", name, len(frame))
