@@ -49,6 +49,70 @@ def temporal_split(df: pd.DataFrame, holdout_days: int) -> dict[str, pd.DataFram
     train = train_full[train_full.timestamp <= val_cut]
     return {"train": train, "val": val, "test": test}
 
+def prepare_interactions(
+    ratings: pd.DataFrame,
+    rating_threshold: float,
+    min_user: int,
+    min_item: int,
+    holdout_days: int,
+):
+    # 1. Keep positive interactions
+    ratings = ratings[
+        ratings.rating >= rating_threshold
+    ].copy()
+
+    # 2. Split chronologically
+    splits = temporal_split(
+        ratings, holdout_days
+    )
+
+    # 3. Apply k-core filtering only to training
+    train = _kcore_filter(
+        splits["train"], min_user, min_item
+    ).copy()
+
+    if train.empty:
+        raise ValueError(
+            "No training interactions remain after filtering"
+        )
+
+    # 4. Learn ID mappings only from training
+    train, user_map = _reindex(train, "userId")
+    train, item_map = _reindex(train, "movieId")
+
+    splits["train"] = train
+
+    # 5. Transform validation and test using
+    #    the existing training mappings
+    for name in ("val", "test"):
+        frame = splits[name]
+        original_count = len(frame)
+
+        frame = frame[
+            frame.userId.isin(user_map)
+            & frame.movieId.isin(item_map)
+        ].copy()
+
+        frame["userId_idx"] = (
+            frame.userId.map(user_map).astype(np.int64)
+        )
+
+        frame["movieId_idx"] = (
+            frame.movieId.map(item_map).astype(np.int64)
+        )
+
+        log.info(
+            "%s: retained %d/%d interactions; excluded %d",
+            name,
+            len(frame),
+            original_count,
+            original_count - len(frame),
+        )
+
+        splits[name] = frame
+
+    return splits, user_map, item_map
+
 
 def main() -> None:
     cfg = load_config()
@@ -58,16 +122,14 @@ def main() -> None:
 
     log.info("Loading ratings")
     ratings = pd.read_csv(raw / "ratings.csv")
-    ratings = ratings[ratings.rating >= cfg.data.rating_threshold].copy()
-    log.info("Positives after thresholding: %d", len(ratings))
 
-    ratings = _kcore_filter(
-        ratings, cfg.data.min_user_interactions, cfg.data.min_item_interactions
+    splits, user_map, item_map = prepare_interactions(
+        ratings,
+        rating_threshold=cfg.data.rating_threshold,
+        min_user=cfg.data.min_user_interactions,
+        min_item=cfg.data.min_item_interactions,
+        holdout_days=cfg.data.test_holdout_days,
     )
-    log.info("Interactions after k-core: %d", len(ratings))
-
-    ratings, user_map = _reindex(ratings, "userId")
-    ratings, item_map = _reindex(ratings, "movieId")
 
     splits = temporal_split(ratings, cfg.data.test_holdout_days)
     for name, frame in splits.items():
