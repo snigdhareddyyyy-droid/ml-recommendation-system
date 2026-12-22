@@ -33,12 +33,44 @@ class ANNIndex:
         self.item_ids = item_ids
         return self
 
-    def search(self, queries: np.ndarray, top_k: int = 200) -> tuple[np.ndarray, np.ndarray]:
-        assert self.index is not None and self.item_ids is not None
-        queries = np.ascontiguousarray(queries.astype(np.float32))
+    def search(
+    self,
+    queries: np.ndarray,
+    top_k: int = 200
+) -> tuple[np.ndarray, np.ndarray]:
+
+        assert self.index is not None
+        assert self.item_ids is not None
+
+        if top_k <= 0:
+            raise ValueError("top_k must be positive")
+
+        queries = np.ascontiguousarray(
+            queries.astype(np.float32)
+        )
+
         faiss.normalize_L2(queries)
-        scores, idx = self.index.search(queries, top_k)
-        return scores, self.item_ids[idx]
+
+        scores, idx = self.index.search(
+            queries, top_k
+        )
+
+        valid = (
+            (idx >= 0)
+            & (idx < len(self.item_ids))
+        )
+
+        mapped_ids = np.full(
+            idx.shape,
+            -1,
+            dtype=np.int64,
+        )
+
+        mapped_ids[valid] = self.item_ids[idx[valid]]
+
+        scores[~valid] = -np.inf
+
+        return scores, mapped_ids
 
     def save(self, index_path: str | Path, ids_path: str | Path) -> None:
         assert self.index is not None

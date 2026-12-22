@@ -38,14 +38,27 @@ def main() -> None:
 
     with torch.no_grad():
         uemb = model.user_embedding(torch.tensor(users)).numpy()
-    _, cand_items = index.search(uemb, top_k=n)
-    scores, _ = index.search(uemb, top_k=n)
+    scores, cand_items = index.search(
+    uemb, top_k=n
+)
 
     rows = []
-    for row, (u, items, scs) in enumerate(zip(users, cand_items, scores)):
+    for row, (u, items, scs) in enumerate(
+    zip(users, cand_items, scores)
+):
         pos = positives.get(int(u), set())
+
         for item, score in zip(items, scs):
-            rows.append((int(u), int(item), float(score), int(item in pos)))
+
+            if item < 0:
+                continue
+
+            rows.append((
+                int(u),
+                int(item),
+                float(score),
+                int(item in pos),
+            ))
     df = pd.DataFrame(rows, columns=["userId", "movieId", "retrieval_score", "label"])
     df.to_parquet(processed / "candidates.parquet", index=False)
     log.info("Wrote %d candidate rows for %d users", len(df), len(users))

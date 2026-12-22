@@ -56,8 +56,13 @@ class Recommender:
         assert self.model is not None and self.index is not None
         with torch.no_grad():
             uemb = self.model.user_embedding(torch.tensor([user_id])).numpy()
-        scores, items = self.index.search(uemb, top_k=self.top_k)
-        return items[0], scores[0]
+        scores, items = self.index.search(
+            uemb, top_k=self.top_k
+        )
+
+        valid = items[0] >= 0
+
+        return items[0][valid], scores[0][valid]
 
     def _rank_features(self, items: np.ndarray, retrieval_scores: np.ndarray) -> np.ndarray:
         """Assemble a minimal feature matrix for online re-ranking.
