@@ -4,49 +4,86 @@ from __future__ import annotations
 
 import numpy as np
 
-
-def recall_at_k(
+def _relevance_at_k(
     recommended: list[int],
     relevant: set[int],
     k: int
-) -> float:
+) -> list[int]:
 
+    if k <= 0:
+        return []
+
+    seen = set()
+    relevance = []
+
+    for item in recommended[:k]:
+        is_relevant = item in relevant and item not in seen
+
+        relevance.append(int(is_relevant))
+        seen.add(item)
+
+    return relevance
+
+
+def recall_at_k(recommended, relevant, k):
     if not relevant or k <= 0:
         return 0.0
 
-    hits = sum(
-        1 for item in recommended[:k]
-        if item in relevant
-    )
+    hits = sum(_relevance_at_k(
+        recommended, relevant, k
+    ))
 
     return hits / len(relevant)
 
-
-def precision_at_k(recommended: list[int], relevant: set[int], k: int) -> float:
-    if k == 0:
+def precision_at_k(recommended, relevant, k):
+    if k <= 0:
         return 0.0
-    hits = sum(1 for item in recommended[:k] if item in relevant)
+
+    hits = sum(_relevance_at_k(
+        recommended, relevant, k
+    ))
+
     return hits / k
 
 
-def ndcg_at_k(recommended: list[int], relevant: set[int], k: int) -> float:
-    dcg = 0.0
-    for rank, item in enumerate(recommended[:k], start=1):
-        if item in relevant:
-            dcg += 1.0 / np.log2(rank + 1)
-    ideal_hits = min(len(relevant), k)
-    idcg = sum(1.0 / np.log2(r + 1) for r in range(1, ideal_hits + 1))
-    return dcg / idcg if idcg > 0 else 0.0
-
-
-def average_precision_at_k(recommended: list[int], relevant: set[int], k: int) -> float:
-    if not relevant:
+def ndcg_at_k(recommended, relevant, k):
+    if not relevant or k <= 0:
         return 0.0
+
+    relevance = _relevance_at_k(
+        recommended, relevant, k
+    )
+
+    dcg = sum(
+        rel / np.log2(rank + 1)
+        for rank, rel in enumerate(relevance, start=1)
+    )
+
+    ideal_hits = min(len(relevant), k)
+
+    idcg = sum(
+        1.0 / np.log2(rank + 1)
+        for rank in range(1, ideal_hits + 1)
+    )
+
+    return float(dcg / idcg)
+
+
+def average_precision_at_k(recommended, relevant, k):
+    if not relevant or k <= 0:
+        return 0.0
+
+    relevance = _relevance_at_k(
+        recommended, relevant, k
+    )
+
     score, hits = 0.0, 0
-    for rank, item in enumerate(recommended[:k], start=1):
-        if item in relevant:
+
+    for rank, rel in enumerate(relevance, start=1):
+        if rel:
             hits += 1
             score += hits / rank
+
     return score / min(len(relevant), k)
 
 
@@ -59,7 +96,13 @@ def evaluate_recommendations(
         recall = np.mean([recall_at_k(recs[u], ground_truth[u], k) for u in recs])
         ndcg = np.mean([ndcg_at_k(recs[u], ground_truth[u], k) for u in recs])
         mapk = np.mean([average_precision_at_k(recs[u], ground_truth[u], k) for u in recs])
+        precision = np.mean([
+        precision_at_k(recs[u], ground_truth[u], k)
+        for u in recs
+    ])
+        out[f"precision@{k}"] = float(precision)
         out[f"recall@{k}"] = float(recall)
         out[f"ndcg@{k}"] = float(ndcg)
         out[f"map@{k}"] = float(mapk)
     return out
+
