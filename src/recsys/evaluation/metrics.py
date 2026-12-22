@@ -5,11 +5,21 @@ from __future__ import annotations
 import numpy as np
 
 
-def recall_at_k(recommended: list[int], relevant: set[int], k: int) -> float:
-    if not relevant:
+def recall_at_k(
+    recommended: list[int],
+    relevant: set[int],
+    k: int
+) -> float:
+
+    if not relevant or k <= 0:
         return 0.0
-    hits = sum(1 for item in recommended[:k] if item in relevant)
-    return hits / min(len(relevant), k)
+
+    hits = sum(
+        1 for item in recommended[:k]
+        if item in relevant
+    )
+
+    return hits / len(relevant)
 
 
 def precision_at_k(recommended: list[int], relevant: set[int], k: int) -> float:

@@ -38,3 +38,14 @@ def test_evaluate_aggregates_all_ks():
     out = evaluate_recommendations(recs, truth, [1, 3])
     assert set(out) == {"recall@1", "ndcg@1", "map@1", "recall@3", "ndcg@3", "map@3"}
     assert 0.0 <= out["recall@3"] <= 1.0
+
+def test_recall_when_relevant_exceeds_k():
+    relevant = set(range(20))
+
+    recommended = [
+        0, 1, 2, 3, 4, 5, 6, 7, 100, 101
+    ]
+
+    assert recall_at_k(
+        recommended, relevant, 10
+    ) == 0.4
