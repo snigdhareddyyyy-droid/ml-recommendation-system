@@ -38,6 +38,12 @@ class ParquetFeatureStore:
     def items(self, item_ids: np.ndarray) -> pd.DataFrame:
         return self._items.reindex(item_ids).fillna(0.0)
 
+    def popularity(self, item_ids: np.ndarray) -> np.ndarray:
+        scores = self._items["item_popularity"].reindex(item_ids).to_numpy(dtype=np.float32)
+        if not np.isfinite(scores).all() or (scores < 0).any():
+            raise ValueError("Catalog popularity features are missing or invalid")
+        return scores
+
     def assemble(self, user_id: int, item_ids: np.ndarray, retrieval_scores: np.ndarray) -> np.ndarray:
         """Build the ranker feature matrix for a batch of candidates."""
         if len(item_ids) != len(retrieval_scores):

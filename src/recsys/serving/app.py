@@ -64,9 +64,9 @@ def recommend(req: RecommendRequest) -> RecommendResponse:
     if rec is None:
         raise HTTPException(status_code=503, detail="Model not loaded")
 
-    variant = router.assign(req.user_id)
+    variant = router.assign(req.user_id) if rec.known_user(req.user_id) else "cold_start"
     start = time.perf_counter()
-    items = rec.recommend(req.user_id, req.k, variant)
+    items = rec.recommend(req.user_id, req.k, variant, exclude_seen=req.exclude_seen)
     elapsed = time.perf_counter() - start
 
     REQUEST_LATENCY.labels(variant=variant).observe(elapsed)

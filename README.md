@@ -101,6 +101,7 @@ make export-embeddings       # export vectors with PyTorch
 make index                   # build the FAISS ANN index in a separate process
 python -m recsys.retrieval.generate_candidates  # ranker training data
 make train-ranker            # XGBoost re-ranking stage
+make export-serving          # precompute users and known-positive history for serving
 ```
 
 ### 4. Evaluate & A/B test

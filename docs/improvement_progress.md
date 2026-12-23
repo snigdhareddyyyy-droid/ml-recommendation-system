@@ -20,8 +20,8 @@ Branch `recsys-improvements`. Original repository authorship and MIT license ret
 | 5. Candidate generation | `2a4f068` | 36 core and 26 FAISS tests; 313,600 verified candidates | Complete |
 | 6. Historical features | `31e9015` | 41 core, 26 FAISS and 2 Spark tests; full snapshot and parity verified | Complete |
 | 7. Ranker | `04f8d18` | 41 core and 4 XGBoost tests; deterministic two-objective comparison | Complete |
-| 8. End-to-end evaluation | Evaluation implementation commit | 41 core, 32 native-library tests; validation holdout and fixed final test | Complete |
-| 9. Online feature store | — | — | Pending |
+| 8. End-to-end evaluation | `019351b` | 41 core, 32 native-library tests; validation holdout and fixed final test | Complete |
+| 9. Online feature store | Serving implementation commit | 41 core and 35 native-library tests; real serving smoke test | Complete |
 | 10. Serving and operations | — | — | Pending |
 
 ## Interview notes and measurements
@@ -131,3 +131,11 @@ The selected models and settings were fixed before the final test run. Validatio
 | Final test retrieval+ranker | 0.041252 | 0.039506 | 0.148399 |
 
 Full reports: `artifacts/retrieval_masked_v1/e2e_val_holdout.json` and `artifacts/retrieval_masked_v1/e2e_final_test.json`. MF retains stronger candidate recall; ranking lifts top-ten metrics without changing the retrieved set. The test was evaluated once after selection and its results will not be used for tuning.
+
+### Online serving
+
+The ID-only user tower is precomputed for every mapped user in `artifacts/retrieval_masked_v1/serving_state.npz`, eliminating online PyTorch/native-runtime conflicts. The state includes a compressed-row seen-positive history from train+validation only. It holds 159,845 normalized user vectors and 12,326,153 unique seen pairs, and occupies 90,868,134 bytes. The exporter verified validation user vector parity against the original export.
+
+`artifacts/serving_manifest.json` points to the fixed checkpoint, state, selected index/IDs, mappings and histories, historical feature snapshot, and ranker. Startup checks SHA-256 provenance and dimensions before accepting requests. Original MovieLens IDs are the public API contract; mapped IDs remain internal. Seen filtering is honored per request, and unknown original user IDs receive catalog popularity recommendations from the frozen historical snapshot. Cold-start scores are historical popularity counts.
+
+Real smoke test: verified artifacts loaded in 0.172 seconds, with PyTorch absent from the inference worker, and returned 10 valid recommendations in the control, treatment and cold-start paths. Both personalized paths excluded known seen positives. The unit tests cover ID translation, ranking feature use, seen exclusion and opt-out, unknown users, bounds, artifact corruption and no-overwrite behavior.
