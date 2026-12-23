@@ -97,7 +97,8 @@ make features           # distributed Spark feature engineering
 ```bash
 docker compose up -d mlflow  # Start the configured tracking server
 make train-retrieval         # two-tower retrieval (logs to MLflow)
-make index                   # build the FAISS ANN index
+make export-embeddings       # export vectors with PyTorch
+make index                   # build the FAISS ANN index in a separate process
 python -m recsys.retrieval.generate_candidates  # ranker training data
 make train-ranker            # XGBoost re-ranking stage
 ```

@@ -15,7 +15,7 @@ import pandas as pd
 import torch
 
 from recsys.retrieval.ann_index import ANNIndex
-from recsys.retrieval.build_index import load_model
+from recsys.evaluation.evaluate_two_tower import load_two_tower_model
 from recsys.utils.config import load_config
 from recsys.utils.logging import get_logger
 
@@ -28,7 +28,7 @@ def main() -> None:
     artifacts = Path(cfg.paths.artifacts_dir)
     n = cfg.model["ranker"]["candidates_per_user"]
 
-    model = load_model(artifacts / "two_tower.pt")
+    model = load_two_tower_model(artifacts / "two_tower.pt")
     index = ANNIndex.load(cfg.paths.index_path, cfg.paths.item_map_path,
                           nprobe=cfg.model["retrieval"]["nprobe"])
 
