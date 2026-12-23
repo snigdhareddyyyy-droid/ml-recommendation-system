@@ -1,7 +1,12 @@
 """Single feature contract for offline candidate joins and online scoring."""
 
+from hashlib import sha256
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+
+from recsys.retrieval.embedding_archive import fingerprint
 
 
 USER_FEATURE_COLUMNS = [
@@ -33,3 +38,21 @@ def join_ranking_features(candidates: pd.DataFrame, users: pd.DataFrame, items: 
     if not np.isfinite(matrix).all():
         raise ValueError("Ranker features must be finite")
     return frame
+
+def snapshot_fingerprints(directory: Path) -> dict[str, str]:
+    """Bind models to the exact feature tables and their historical metadata."""
+    hashes = {"metadata": fingerprint(directory / "metadata.json")}
+    for name in ("user_features", "item_features"):
+        path = directory / name
+        if path.is_file():
+            hashes[name] = fingerprint(path)
+            continue
+        parts = sorted(path.rglob("*.parquet"))
+        if not parts:
+            raise ValueError(f"Missing feature table: {path}")
+        digest = sha256()
+        for part in parts:
+            digest.update(str(part.relative_to(path)).encode())
+            digest.update(fingerprint(part).encode())
+        hashes[name] = digest.hexdigest()
+    return hashes

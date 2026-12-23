@@ -18,8 +18,8 @@ Branch `recsys-improvements`. Original repository authorship and MIT license ret
 | 3. Exact and seen-aware retrieval | `06ed8b9` | 36 core and 21 FAISS tests; exact metrics reproduced | Complete |
 | 4. ANN benchmark | `db1804f` | 36 core and 23 FAISS tests; 30 measured configurations | Complete |
 | 5. Candidate generation | `2a4f068` | 36 core and 26 FAISS tests; 313,600 verified candidates | Complete |
-| 6. Historical features | Feature implementation commit | 41 core, 26 FAISS and 2 Spark tests; full snapshot and parity verified | Complete |
-| 7. Ranker | — | — | Pending |
+| 6. Historical features | `31e9015` | 41 core, 26 FAISS and 2 Spark tests; full snapshot and parity verified | Complete |
+| 7. Ranker | Ranker implementation commit | 41 core and 4 XGBoost tests; deterministic two-objective comparison | Complete |
 | 8. End-to-end evaluation | — | — | Pending |
 | 9. Online feature store | — | — | Pending |
 | 10. Serving and operations | — | — | Pending |
@@ -98,3 +98,19 @@ Run `SPARK_LOCAL_IP=127.0.0.1 PYSPARK_PYTHON=.venv/bin/python PYTHONPATH=src .ve
 Snapshot cutoff 1569142363. The user/item/interaction features use only raw ratings at or before the training cutoff, including historical nonpositive ratings. Recency is relative to the explicit cutoff. Aggregated 24,802,481 historical ratings into 161,625 user rows and 57,964 item rows, with 24,802,481 interaction rows. Independently measured maximum interaction timestamp equal to the cutoff.
 
 All 313,600 candidates matched unique original-ID feature rows; offline and Parquet-backed online feature assembly gave exactly equal float32 matrices for every one of the 1,568 groups. Null aggregate values are filled with zero in the shared feature contract, and the offline join rejects unmatched IDs or duplicate feature keys. Historical snapshot metadata records cutoff and source file hashes.
+
+### Grouped objective comparison
+
+Installed pinned XGBoost 2.0.3 in the existing environment. The candidate table is partitioned by mapped user ID with seed 42: 1,097 training (219,400 rows), 235 selection (47,000 rows), and 236 reserved holdout query groups. No group is split. All-negative groups are retained; `ndcg@10-` gives them zero in the candidate-only early-stopping metric. Final comparisons use the full eligible truth, including positives missing from the candidate set. Both objectives share the same features, splits, seed, 400-round cap, early stopping patience 30, CPU thread count 4 and other hyperparameters.
+
+| Selection cohort | Recall@10 | NDCG@10 | Recall@200 | Best iteration (zero-based) |
+| --- | ---: | ---: | ---: | ---: |
+| Retrieval | 0.030400 | 0.034169 | 0.188945 | — |
+| rank:pairwise | 0.056015 | 0.048054 | 0.188945 | 19 |
+| rank:ndcg (selected) | 0.052951 | 0.051412 | 0.188945 | 23 |
+
+Selected by higher full-truth NDCG@10, then Recall@10. Best-iteration inference uses rounds 0 through the stored best iteration inclusive, including after model reload. Ranker cannot retrieve new positives: Recall@200 stays unchanged.
+
+Artifacts: `artifacts/retrieval_masked_v1/ranker_v1/` includes both candidate models, final `xgb_ranker.json`, `query_splits.json`, and `ranker_report.json`. A repeat in a scratch directory reproduced both objective metrics, best iterations, selected model bytes and split hashes exactly. No test split or holdout group outcomes were used in ranker selection. MLflow is opt-in; no external tracking server was needed.
+
+The retrieval checkpoint and index were previously selected using the full validation cohort, so the reserved groups are independent of ranker fitting/selection only. They are not an untouched test set.
