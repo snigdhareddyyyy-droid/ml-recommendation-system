@@ -32,6 +32,6 @@ ranker:
 
 retrieval:
   index_type: IVFFlat
-  nlist: 4096
-  nprobe: 64
+  nlist: 32                   # selected on MovieLens validation benchmark
+  nprobe: 32
   top_k: 200

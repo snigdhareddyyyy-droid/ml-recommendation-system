@@ -15,8 +15,8 @@ Branch `recsys-improvements`. Original repository authorship and MIT license ret
 | Existing training changes | `217ebae` | 28 core and 2 FAISS tests; validation metrics reproduced | Complete |
 | 1. Embedding export | `349ab56` | 36 core tests; real NPZ verified | Complete |
 | 2. Robust indexes | `b8f8a82` | 36 core and 16 FAISS tests; both index types built and reloaded | Complete |
-| 3. Exact and seen-aware retrieval | Search implementation commit | 36 core and 21 FAISS tests; exact metrics reproduced | Complete |
-| 4. ANN benchmark | — | — | Pending |
+| 3. Exact and seen-aware retrieval | `06ed8b9` | 36 core and 21 FAISS tests; exact metrics reproduced | Complete |
+| 4. ANN benchmark | Benchmark implementation commit | 36 core and 23 FAISS tests; 30 measured configurations | Complete |
 | 5. Candidate generation | — | — | Pending |
 | 6. Historical features | — | — | Pending |
 | 7. Ranker | — | — | Pending |
@@ -59,3 +59,24 @@ Validation results over 1,568 users and 12,937 eligible positive user-item pairs
 | IVF 128/8 smoke test | 0.021765 | 0.026946 | 0.159961 |
 
 Every reported metric matched between PyTorch exact and FlatIP. Supplemental probe/refill and empty-catalog cases are covered by regression tests. The validation evaluator verifies source fingerprints and eligible user identity before search.
+
+### ANN selection
+
+Run (single FAISS CPU thread, 3 timed sweeps of all 1,568 validation users per configuration, 32 warmups):
+
+```sh
+OMP_NUM_THREADS=1 PYTHONPATH=src .venv/bin/python -B -m recsys.evaluation.benchmark_ann \
+  --checkpoint artifacts/two_tower_masked_5epochs/two_tower.pt \
+  --embeddings artifacts/retrieval_masked_v1/embeddings.npz \
+  --output-dir artifacts/retrieval_masked_v1/ann_benchmark_v1 --threads 1 --repeats 3
+```
+
+Full measurements, source hashes and selected configuration are in `artifacts/retrieval_masked_v1/ann_benchmark_v1/benchmark.json`; the same directory contains the selected index, ID array and metadata. Each row records neighbor recall and recommendation metrics at 10/20/50/200, fill, catalog coverage, expanded-probe users, single-query p50/p95/p99, serialized FAISS index size and build time. Size excludes the small ID array and metadata. Latency includes normalization, search, seen filtering and refills; it excludes encoding, feature lookup and network overhead.
+
+| Index | Neighbor recall@200 | Rec Recall@200 | NDCG@10 | Catalog coverage | Fill | p50 ms | p95 ms | p99 ms | Build s | Index bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| FlatIP | 1.00000 | 0.182520 | 0.028245 | 0.80323 | 1.0 | 0.2508 | 0.3263 | 0.5406 | 0.0010 | 5,040,173 |
+| IVF 32/32 (selected) | 1.00000 | 0.182520 | 0.028245 | 0.80323 | 1.0 | 0.1609 | 0.1996 | 0.3947 | 0.0063 | 5,206,219 |
+| IVF 128/32 | 0.98592 | 0.174220 | 0.028120 | 0.8027 | 1.0 | 0.1043 | 0.1363 | 0.1652 | See report | See report |
+
+Selection required full candidate fill, at least 98% exact neighbor recall@200, and at least 99% of exact recommendation Recall@200 and NDCG@10, then minimized measured p95. IVF 32/32 met the criteria and searches every list, yielding exact results. A follow-up comparison (IVF, FlatIP, FlatIP, IVF) reproduced p95 of 0.2085/0.3275/0.3356/0.2035 ms respectively, all with exact neighbor recall. These are local microbenchmarks, not throughput or production SLA measurements. The 512-list build produced a FAISS warning that its training count was slightly below the recommended 39 points per centroid. No test split was used.
