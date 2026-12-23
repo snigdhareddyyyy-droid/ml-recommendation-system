@@ -4,22 +4,13 @@ import argparse
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import torch
 
 from recsys.evaluation.evaluate_two_tower import encode_items, load_two_tower_model
 from recsys.evaluation.protocol import load_validation_sets
-from recsys.retrieval.embedding_archive import EmbeddingArchive, fingerprint, validate_ids
+from recsys.data.id_mapping import load_mapping
+from recsys.retrieval.embedding_archive import EmbeddingArchive, fingerprint
 from recsys.utils.config import load_config
-
-
-def load_mapping(path: Path, expected_count: int) -> pd.Series:
-    frame = pd.read_parquet(path)
-    if list(frame.columns) != ["idx"] or len(frame) != expected_count:
-        raise ValueError(f"Mapping does not match checkpoint: {path}")
-    validate_ids(frame.index.to_numpy(), "original IDs")
-    validate_ids(frame.idx.to_numpy(), "mapped IDs", expected_count)
-    return frame.idx
 
 
 @torch.no_grad()

@@ -16,8 +16,8 @@ Branch `recsys-improvements`. Original repository authorship and MIT license ret
 | 1. Embedding export | `349ab56` | 36 core tests; real NPZ verified | Complete |
 | 2. Robust indexes | `b8f8a82` | 36 core and 16 FAISS tests; both index types built and reloaded | Complete |
 | 3. Exact and seen-aware retrieval | `06ed8b9` | 36 core and 21 FAISS tests; exact metrics reproduced | Complete |
-| 4. ANN benchmark | Benchmark implementation commit | 36 core and 23 FAISS tests; 30 measured configurations | Complete |
-| 5. Candidate generation | — | — | Pending |
+| 4. ANN benchmark | `db1804f` | 36 core and 23 FAISS tests; 30 measured configurations | Complete |
+| 5. Candidate generation | Candidate implementation commit | 36 core and 26 FAISS tests; 313,600 verified candidates | Complete |
 | 6. Historical features | — | — | Pending |
 | 7. Ranker | — | — | Pending |
 | 8. End-to-end evaluation | — | — | Pending |
@@ -80,3 +80,11 @@ Full measurements, source hashes and selected configuration are in `artifacts/re
 | IVF 128/32 | 0.98592 | 0.174220 | 0.028120 | 0.8027 | 1.0 | 0.1043 | 0.1363 | 0.1652 | See report | See report |
 
 Selection required full candidate fill, at least 98% exact neighbor recall@200, and at least 99% of exact recommendation Recall@200 and NDCG@10, then minimized measured p95. IVF 32/32 met the criteria and searches every list, yielding exact results. A follow-up comparison (IVF, FlatIP, FlatIP, IVF) reproduced p95 of 0.2085/0.3275/0.3356/0.2035 ms respectively, all with exact neighbor recall. These are local microbenchmarks, not throughput or production SLA measurements. The 512-list build produced a FAISS warning that its training count was slightly below the recommended 39 points per centroid. No test split was used.
+
+### Candidate generation
+
+Candidate table: `artifacts/retrieval_masked_v1/candidates_val.parquet` and its JSON metadata. Query groups use contiguous mapped user IDs and preserve retrieval rank. Explicit original IDs are retained for feature joins. Candidate labels are membership in eligible validation truth, with seen training positives excluded. The train/validation Parquet files are checked against the original-to-mapped ID bijections and chronological boundaries.
+
+- History cutoff: Unix timestamp 1569142363; validation label timestamps range 1569143789–1571734878.
+- 313,600 rows, 1,568 groups, exactly 200 candidates per group. 2,380 positive rows, 661 groups with retrieved positives, 907 all-negative groups.
+- Independent checks found zero duplicate user-item pairs, seen items or incorrect labels, and all scores were finite. All-negative groups remain in the candidate table to preserve evaluation coverage. No test split was used.
