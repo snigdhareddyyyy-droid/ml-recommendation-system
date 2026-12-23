@@ -13,8 +13,8 @@ Branch `recsys-improvements`. Original repository authorship and MIT license ret
 | Step | Commit | Verification | Status |
 | --- | --- | --- | --- |
 | Existing training changes | `217ebae` | 28 core and 2 FAISS tests; validation metrics reproduced | Complete |
-| 1. Embedding export | Export implementation commit | 36 core tests; real NPZ verified | Complete |
-| 2. Robust indexes | — | — | Pending |
+| 1. Embedding export | `349ab56` | 36 core tests; real NPZ verified | Complete |
+| 2. Robust indexes | Index implementation commit | 36 core and 16 FAISS tests; both index types built and reloaded | Complete |
 | 3. Exact and seen-aware retrieval | — | — | Pending |
 | 4. ANN benchmark | — | — | Pending |
 | 5. Candidate generation | — | — | Pending |
@@ -39,3 +39,9 @@ Measured `artifacts/retrieval_masked_v1/embeddings.npz` using the initial checkp
 ### Environment limits
 
 SciPy is absent, so the existing A/B test module cannot collect. The environment also lacks the declared Spark, XGBoost, FastAPI and MLflow packages. These are prerequisites for later runtime checks. Existing datasets, checkpoints, experiment files and `.coverage` were excluded from staging.
+
+### Robust indexes
+
+Flat inner-product indexes scan the full catalog; IVF partitions catalog vectors and searches selected clusters. Both use unit-normalized float32 vectors and stable external mapped IDs. Input validation rejects nonfinite/zero vectors, wrong dimensions, duplicate/out-of-range IDs and invalid IVF parameters. Metadata records source, index, and ID fingerprints; the loader rejects mismatches. Legacy index files require rebuilding with metadata.
+
+Smoke-tested the real archive in a scratch directory: FlatIP index size 5,040,173 bytes; IVFFlat (128 lists, 8 probes) index size 5,231,563 bytes. Reloaded both using the source fingerprints and retrieved 200 neighbors for one validation query. This is a compatibility smoke test; ANN settings are pending the controlled benchmark.
