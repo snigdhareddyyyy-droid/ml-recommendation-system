@@ -40,17 +40,28 @@ def build_eval_sets(
     return seen, truth
 
 
-def load_validation_sets(processed: Path, num_users: int, num_items: int):
+
+def load_eval_sets(processed: Path, num_users: int, num_items: int, split: str):
+    if split not in {"val", "test"}:
+        raise ValueError("Evaluation split must be val or test")
     columns = ["userId_idx", "movieId_idx"]
-    train = pd.read_parquet(processed / "train.parquet", columns=columns)
-    val = pd.read_parquet(processed / "val.parquet", columns=columns)
-    for frame in (train, val):
+    target = pd.read_parquet(processed / f"{split}.parquet", columns=columns)
+    history = [pd.read_parquet(processed / "train.parquet", columns=columns)]
+    if split == "test":
+        history.append(pd.read_parquet(processed / "val.parquet", columns=columns))
+    for frame in [*history, target]:
         for name, count in zip(columns, (num_users, num_items)):
             ids = frame[name].to_numpy()
             if not np.issubdtype(ids.dtype, np.integer) or (ids < 0).any() or (ids >= count).any():
                 raise ValueError(f"Invalid interaction IDs: {name}")
-    history = train[train.userId_idx.isin(val.userId_idx.unique())]
-    seen, truth = build_eval_sets(history, val)
+    target_users = target.userId_idx.unique()
+    relevant_history = pd.concat(
+        [frame[frame.userId_idx.isin(target_users)] for frame in history], ignore_index=True)
+    seen, truth = build_eval_sets(relevant_history, target)
     if not truth:
-        raise ValueError("No eligible validation users")
+        raise ValueError("No eligible evaluation users")
     return seen, truth
+
+
+def load_validation_sets(processed: Path, num_users: int, num_items: int):
+    return load_eval_sets(processed, num_users, num_items, "val")

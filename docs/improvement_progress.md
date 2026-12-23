@@ -19,8 +19,8 @@ Branch `recsys-improvements`. Original repository authorship and MIT license ret
 | 4. ANN benchmark | `db1804f` | 36 core and 23 FAISS tests; 30 measured configurations | Complete |
 | 5. Candidate generation | `2a4f068` | 36 core and 26 FAISS tests; 313,600 verified candidates | Complete |
 | 6. Historical features | `31e9015` | 41 core, 26 FAISS and 2 Spark tests; full snapshot and parity verified | Complete |
-| 7. Ranker | Ranker implementation commit | 41 core and 4 XGBoost tests; deterministic two-objective comparison | Complete |
-| 8. End-to-end evaluation | — | — | Pending |
+| 7. Ranker | `04f8d18` | 41 core and 4 XGBoost tests; deterministic two-objective comparison | Complete |
+| 8. End-to-end evaluation | Evaluation implementation commit | 41 core, 32 native-library tests; validation holdout and fixed final test | Complete |
 | 9. Online feature store | — | — | Pending |
 | 10. Serving and operations | — | — | Pending |
 
@@ -114,3 +114,20 @@ Selected by higher full-truth NDCG@10, then Recall@10. Best-iteration inference 
 Artifacts: `artifacts/retrieval_masked_v1/ranker_v1/` includes both candidate models, final `xgb_ranker.json`, `query_splits.json`, and `ranker_report.json`. A repeat in a scratch directory reproduced both objective metrics, best iterations, selected model bytes and split hashes exactly. No test split or holdout group outcomes were used in ranker selection. MLflow is opt-in; no external tracking server was needed.
 
 The retrieval checkpoint and index were previously selected using the full validation cohort, so the reserved groups are independent of ranker fitting/selection only. They are not an untouched test set.
+
+### Identical-cohort pipeline comparison
+
+The end-to-end evaluator checks ranker, index, feature and dataset fingerprints; computes exact MF and two-tower user vectors in a separate PyTorch process; retrieves with the selected FAISS index; joins the same historical ranker features; and rejects missing user groups, seen items, duplicates or out-of-bounds IDs. MF's legacy checkpoint has no mapping fingerprint, so its entity counts were validated against the current mappings.
+
+The selected models and settings were fixed before the final test run. Validation holdout uses train history, and final test uses train+validation history. The static feature snapshot is frozen at the training cutoff for both cohorts. Validation holdout had 236 users and 1,756 eligible positives; test had 1,422 users and 9,436 eligible positives.
+
+| Cohort/model | Recall@10 | NDCG@10 | Recall@200 |
+| --- | ---: | ---: | ---: |
+| Validation holdout MF | 0.034819 | 0.033893 | 0.248635 |
+| Validation holdout retrieval | 0.012208 | 0.014488 | 0.165768 |
+| Validation holdout retrieval+ranker | 0.050934 | 0.043516 | 0.165768 |
+| Final test MF | 0.026129 | 0.028102 | 0.232512 |
+| Final test retrieval | 0.023993 | 0.022876 | 0.148399 |
+| Final test retrieval+ranker | 0.041252 | 0.039506 | 0.148399 |
+
+Full reports: `artifacts/retrieval_masked_v1/e2e_val_holdout.json` and `artifacts/retrieval_masked_v1/e2e_final_test.json`. MF retains stronger candidate recall; ranking lifts top-ten metrics without changing the retrieved set. The test was evaluated once after selection and its results will not be used for tuning.

@@ -16,6 +16,7 @@ def load_mf_model(path, device="cpu"):
     checkpoint = torch.load(
         path,
         map_location=device,
+        weights_only=True,
     )
 
     model = MatrixFactorization(

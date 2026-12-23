@@ -60,10 +60,16 @@ def generate_candidate_frame(archive, index, seen, truth, original_users, origin
         raise ValueError("Index does not match embedding archive")
     if len(original_users) != archive.num_users or len(original_items) != len(archive.item_ids):
         raise ValueError("Mapping cardinality does not match embedding archive")
-    if set(archive.user_ids) != set(truth):
+    return candidate_frame_from_queries(index, archive.user_ids, archive.user_vectors, seen, truth,
+                                        original_users, original_items, k, history_cutoff)
+
+
+def candidate_frame_from_queries(index, query_ids, query_vectors, seen, truth,
+                                 original_users, original_items, k, history_cutoff):
+    if set(query_ids) != set(truth) or len(query_ids) != len(query_vectors):
         raise ValueError("Embedding queries and eligible label cohort differ")
     rows = []
-    for user, vector in zip(archive.user_ids, archive.user_vectors):
+    for user, vector in zip(query_ids, query_vectors):
         user = int(user)
         if not truth[user] or truth[user] & seen.get(user, set()):
             raise ValueError("Candidate labels must be unseen eligible positives")
