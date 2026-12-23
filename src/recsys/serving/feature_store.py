@@ -14,7 +14,7 @@ from typing import Protocol
 import numpy as np
 import pandas as pd
 
-from recsys.training.train_ranker import FEATURE_COLUMNS
+from recsys.data.ranking_features import FEATURE_COLUMNS, join_ranking_features
 
 
 class FeatureStore(Protocol):
@@ -27,8 +27,8 @@ class ParquetFeatureStore:
 
     def __init__(self, features_dir: str | Path):
         d = Path(features_dir)
-        self._users = pd.read_parquet(d / "user_features").set_index("userId")
-        self._items = pd.read_parquet(d / "item_features").set_index("movieId")
+        self._users = pd.read_parquet(d / "user_features").set_index("userId", verify_integrity=True)
+        self._items = pd.read_parquet(d / "item_features").set_index("movieId", verify_integrity=True)
 
     def user(self, user_id: int) -> dict[str, float]:
         if user_id not in self._users.index:
@@ -40,15 +40,12 @@ class ParquetFeatureStore:
 
     def assemble(self, user_id: int, item_ids: np.ndarray, retrieval_scores: np.ndarray) -> np.ndarray:
         """Build the ranker feature matrix for a batch of candidates."""
-        u = self.user(user_id)
-        it = self.items(item_ids)
-        n = len(item_ids)
-        feats = np.zeros((n, len(FEATURE_COLUMNS)), dtype=np.float32)
-        for j, col in enumerate(FEATURE_COLUMNS):
-            if col == "retrieval_score":
-                feats[:, j] = retrieval_scores
-            elif col in it.columns:
-                feats[:, j] = it[col].to_numpy(dtype=np.float32)
-            elif col in u:
-                feats[:, j] = float(u[col])
-        return feats
+        if len(item_ids) != len(retrieval_scores):
+            raise ValueError("Item IDs and retrieval scores must have equal length")
+        candidates = pd.DataFrame({
+            "userId": user_id, "movieId": item_ids, "retrieval_score": retrieval_scores,
+        })
+        users = self._users.loc[self._users.index.intersection([user_id])].reset_index()
+        items = self._items.loc[self._items.index.intersection(item_ids)].reset_index()
+        frame = join_ranking_features(candidates, users, items, require_match=False)
+        return frame[FEATURE_COLUMNS].to_numpy(dtype=np.float32)

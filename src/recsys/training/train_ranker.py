@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from recsys.data.ranking_features import FEATURE_COLUMNS, join_ranking_features
 from recsys.models.ranker import RankerConfig, XGBRanker
 from recsys.training.mlflow_utils import log_metrics, log_params, mlflow_run, register_model
 from recsys.utils.config import load_config
@@ -19,19 +20,6 @@ from recsys.utils.logging import get_logger
 from recsys.utils.seed import set_seed
 
 log = get_logger(__name__)
-
-FEATURE_COLUMNS = [
-    "user_activity_count",
-    "user_mean_rating",
-    "user_rating_std",
-    "user_recency_days",
-    "item_popularity",
-    "item_mean_rating",
-    "item_rating_count",
-    "genre_count",
-    "retrieval_score",
-]
-
 
 def _load_training_frame(cfg) -> pd.DataFrame:
     """Join candidate pairs with user/item features.
@@ -43,8 +31,7 @@ def _load_training_frame(cfg) -> pd.DataFrame:
     cand = pd.read_parquet(Path(cfg.paths.processed_dir) / "candidates.parquet")
     uf = pd.read_parquet(feat / "user_features")
     itf = pd.read_parquet(feat / "item_features")
-    df = cand.merge(uf, on="userId", how="left").merge(itf, on="movieId", how="left")
-    return df.fillna(0.0).sort_values("userId")
+    return join_ranking_features(cand, uf, itf).sort_values("userId")
 
 
 def _grouped(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, list[int]]:

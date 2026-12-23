@@ -1,50 +1,66 @@
-"""Distributed feature engineering with Apache Spark.
-
-Computes user-, item-, and interaction-level features from the raw MovieLens
-tables and writes them as partitioned Parquet for downstream training of the
-XGBoost re-ranker. The job runs on ``local[*]`` by default but the same code
-path scales to a standalone/YARN/K8s Spark cluster by overriding ``spark.master``.
-"""
+"""Compute leakage-safe MovieLens feature snapshots using Spark."""
 
 from __future__ import annotations
 
+import argparse
+import json
 from pathlib import Path
 
+import pyarrow.parquet as pq
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 from pyspark.sql.window import Window
 
+from recsys.retrieval.embedding_archive import fingerprint
 from recsys.utils.config import load_config
 from recsys.utils.logging import get_logger
 
 log = get_logger(__name__)
 
 
-def build_spark(cfg) -> SparkSession:
+def build_spark(cfg, master=None, shuffle_partitions=None) -> SparkSession:
     sc = cfg.features.spark
     return (
         SparkSession.builder.appName("recsys-feature-engineering")
-        .master(sc["master"])
-        .config("spark.sql.shuffle.partitions", sc["shuffle_partitions"])
+        .master(master or sc["master"])
+        .config("spark.sql.shuffle.partitions", shuffle_partitions or sc["shuffle_partitions"])
         .config("spark.executor.memory", sc["executor_memory"])
         .config("spark.driver.memory", sc["driver_memory"])
         .getOrCreate()
     )
 
 
-def user_features(ratings: DataFrame) -> DataFrame:
-    max_ts = ratings.agg(F.max("timestamp")).first()[0]
-    return ratings.groupBy("userId").agg(
+def training_cutoff(processed: Path) -> int:
+    """Use the final known training timestamp and verify validation is later."""
+    import pyarrow.compute as pc
+
+    train = pq.read_table(processed / "train.parquet", columns=["timestamp"])["timestamp"]
+    val = pq.read_table(processed / "val.parquet", columns=["timestamp"])["timestamp"]
+    cutoff = pc.max(train).as_py()
+    first_label = pc.min(val).as_py()
+    if cutoff is None or first_label is None or cutoff >= first_label:
+        raise ValueError("Training timestamps must strictly precede validation")
+    return int(cutoff)
+
+
+def historical_ratings(ratings: DataFrame, cutoff: int) -> DataFrame:
+    if not isinstance(cutoff, int) or cutoff <= 0:
+        raise ValueError("cutoff must be a positive Unix timestamp")
+    return ratings.filter(F.col("timestamp") <= cutoff)
+
+
+def user_features(history: DataFrame, cutoff: int) -> DataFrame:
+    return history.groupBy("userId").agg(
         F.count("*").alias("user_activity_count"),
         F.avg("rating").alias("user_mean_rating"),
         F.stddev("rating").alias("user_rating_std"),
-        ((F.lit(max_ts) - F.max("timestamp")) / 86400).alias("user_recency_days"),
+        ((F.lit(cutoff) - F.max("timestamp")) / 86400).alias("user_recency_days"),
         F.approx_count_distinct("movieId").alias("user_unique_items"),
     )
 
 
-def item_features(ratings: DataFrame, movies: DataFrame) -> DataFrame:
-    stats = ratings.groupBy("movieId").agg(
+def item_features(history: DataFrame, movies: DataFrame) -> DataFrame:
+    stats = history.groupBy("movieId").agg(
         F.count("*").alias("item_popularity"),
         F.avg("rating").alias("item_mean_rating"),
         F.count("rating").alias("item_rating_count"),
@@ -53,36 +69,63 @@ def item_features(ratings: DataFrame, movies: DataFrame) -> DataFrame:
     return stats.join(genres.select("movieId", "genre_count"), "movieId", "left")
 
 
-def interaction_features(ratings: DataFrame) -> DataFrame:
-    w = Window.partitionBy("userId").orderBy("timestamp")
-    return ratings.withColumn(
+def interaction_features(history: DataFrame) -> DataFrame:
+    window = Window.partitionBy("userId").orderBy("timestamp", "movieId")
+    return history.withColumn(
         "days_since_last_interaction",
-        (F.col("timestamp") - F.lag("timestamp").over(w)) / 86400,
+        (F.col("timestamp") - F.lag("timestamp").over(window)) / 86400,
     ).na.fill({"days_since_last_interaction": 0.0})
 
 
 def main() -> None:
     cfg = load_config()
-    raw = Path(cfg.paths.raw_dir) / "ml-25m"
-    out = Path(cfg.paths.features_dir)
-    out.mkdir(parents=True, exist_ok=True)
-
-    spark = build_spark(cfg)
-    log.info("Spark session started: %s", spark.version)
-
-    ratings = spark.read.csv(str(raw / "ratings.csv"), header=True, inferSchema=True)
-    movies = spark.read.csv(str(raw / "movies.csv"), header=True, inferSchema=True)
-
-    uf = user_features(ratings)
-    itf = item_features(ratings, movies)
-    inf = interaction_features(ratings)
-
-    uf.write.mode("overwrite").parquet(str(out / "user_features"))
-    itf.write.mode("overwrite").parquet(str(out / "item_features"))
-    inf.write.mode("overwrite").parquet(str(out / "interaction_features"))
-
-    log.info("Feature tables written to %s", out)
-    spark.stop()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--processed-dir", type=Path, default=Path(cfg.paths.processed_dir))
+    parser.add_argument("--raw-dir", type=Path, default=Path(cfg.paths.raw_dir) / "ml-25m")
+    parser.add_argument("--output-dir", type=Path, default=Path(cfg.paths.features_dir))
+    parser.add_argument("--master")
+    parser.add_argument("--shuffle-partitions", type=int)
+    args = parser.parse_args()
+    cutoff = training_cutoff(args.processed_dir)
+    args.output_dir.mkdir(parents=True, exist_ok=False)
+    spark = build_spark(cfg, args.master, args.shuffle_partitions)
+    try:
+        ratings_path = args.raw_dir / "ratings.csv"
+        movies_path = args.raw_dir / "movies.csv"
+        ratings = spark.read.csv(
+            str(ratings_path), header=True, mode="FAILFAST",
+            schema="userId LONG, movieId LONG, rating DOUBLE, timestamp LONG",
+        )
+        movies = spark.read.csv(
+            str(movies_path), header=True, mode="FAILFAST",
+            schema="movieId LONG, title STRING, genres STRING",
+        )
+        history = historical_ratings(ratings, cutoff).cache()
+        historical_count = history.count()
+        if not historical_count:
+            raise ValueError("No historical raw ratings at training cutoff")
+        user_features(history, cutoff).write.mode("errorifexists").parquet(
+            str(args.output_dir / "user_features"))
+        item_features(history, movies).write.mode("errorifexists").parquet(
+            str(args.output_dir / "item_features"))
+        interaction_features(history).write.mode("errorifexists").parquet(
+            str(args.output_dir / "interaction_features"))
+        metadata = {
+            "version": 1,
+            "history_cutoff": cutoff,
+            "historical_ratings": historical_count,
+            "source_fingerprints": {
+                **{name: fingerprint(args.processed_dir / f"{name}.parquet")
+                   for name in ("train", "val", "user_map", "item_map")},
+                "ratings": fingerprint(ratings_path),
+                "movies": fingerprint(movies_path),
+            },
+        }
+        with (args.output_dir / "metadata.json").open("x") as output:
+            json.dump(metadata, output, indent=2)
+        log.info("Historical feature snapshot written to %s", args.output_dir)
+    finally:
+        spark.stop()
 
 
 if __name__ == "__main__":

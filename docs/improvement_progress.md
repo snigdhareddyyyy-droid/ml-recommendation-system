@@ -17,8 +17,8 @@ Branch `recsys-improvements`. Original repository authorship and MIT license ret
 | 2. Robust indexes | `b8f8a82` | 36 core and 16 FAISS tests; both index types built and reloaded | Complete |
 | 3. Exact and seen-aware retrieval | `06ed8b9` | 36 core and 21 FAISS tests; exact metrics reproduced | Complete |
 | 4. ANN benchmark | `db1804f` | 36 core and 23 FAISS tests; 30 measured configurations | Complete |
-| 5. Candidate generation | Candidate implementation commit | 36 core and 26 FAISS tests; 313,600 verified candidates | Complete |
-| 6. Historical features | — | — | Pending |
+| 5. Candidate generation | `2a4f068` | 36 core and 26 FAISS tests; 313,600 verified candidates | Complete |
+| 6. Historical features | Feature implementation commit | 41 core, 26 FAISS and 2 Spark tests; full snapshot and parity verified | Complete |
 | 7. Ranker | — | — | Pending |
 | 8. End-to-end evaluation | — | — | Pending |
 | 9. Online feature store | — | — | Pending |
@@ -88,3 +88,13 @@ Candidate table: `artifacts/retrieval_masked_v1/candidates_val.parquet` and its 
 - History cutoff: Unix timestamp 1569142363; validation label timestamps range 1569143789–1571734878.
 - 313,600 rows, 1,568 groups, exactly 200 candidates per group. 2,380 positive rows, 661 groups with retrieved positives, 907 all-negative groups.
 - Independent checks found zero duplicate user-item pairs, seen items or incorrect labels, and all scores were finite. All-negative groups remain in the candidate table to preserve evaluation coverage. No test split was used.
+
+### Historical feature snapshot
+
+Installed pinned PySpark 3.5.1 and SciPy 1.12.0 in the existing virtual environment. SciPy restored the A/B tests. Spark tests required local loopback permission for the JVM gateway; both passed using Java 11.
+
+Run `SPARK_LOCAL_IP=127.0.0.1 PYSPARK_PYTHON=.venv/bin/python PYTHONPATH=src .venv/bin/python -B -m recsys.data.spark_features --output-dir artifacts/retrieval_masked_v1/features_train --master 'local[4]' --shuffle-partitions 32`.
+
+Snapshot cutoff 1569142363. The user/item/interaction features use only raw ratings at or before the training cutoff, including historical nonpositive ratings. Recency is relative to the explicit cutoff. Aggregated 24,802,481 historical ratings into 161,625 user rows and 57,964 item rows, with 24,802,481 interaction rows. Independently measured maximum interaction timestamp equal to the cutoff.
+
+All 313,600 candidates matched unique original-ID feature rows; offline and Parquet-backed online feature assembly gave exactly equal float32 matrices for every one of the 1,568 groups. Null aggregate values are filled with zero in the shared feature contract, and the offline join rejects unmatched IDs or duplicate feature keys. Historical snapshot metadata records cutoff and source file hashes.
