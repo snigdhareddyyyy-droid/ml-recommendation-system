@@ -71,12 +71,22 @@ class ANNIndex:
         self.fingerprints = dict(fingerprints or {})
         return self
 
-    def search(self, queries: np.ndarray, top_k: int = 200) -> tuple[np.ndarray, np.ndarray]:
+    def search(self, queries: np.ndarray, top_k: int = 200, *,
+               nprobe: int | None = None) -> tuple[np.ndarray, np.ndarray]:
         if self.index is None or self.item_ids is None:
             raise RuntimeError("Index must be built or loaded before searching")
         top_k = positive_int(top_k, "top_k")
         queries = normalized_vectors(queries, self.dim)
-        scores, idx = self.index.search(queries, top_k)
+        params = None
+        if nprobe is not None:
+            if self.index_type != "IVFFlat":
+                raise ValueError("nprobe applies only to IVFFlat")
+            nprobe = positive_int(nprobe, "nprobe")
+            if nprobe > self.nlist:
+                raise ValueError("nprobe must not exceed nlist")
+            params = faiss.SearchParametersIVF()
+            params.nprobe = nprobe
+        scores, idx = self.index.search(queries, top_k, params=params)
         valid = (idx >= 0) & (idx < len(self.item_ids))
         mapped_ids = np.full(idx.shape, -1, dtype=np.int64)
         mapped_ids[valid] = self.item_ids[idx[valid]]

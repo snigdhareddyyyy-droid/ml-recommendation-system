@@ -8,7 +8,7 @@ import pandas as pd
 import torch
 
 from recsys.evaluation.evaluate_two_tower import encode_items, load_two_tower_model
-from recsys.evaluation.protocol import build_eval_sets
+from recsys.evaluation.protocol import load_validation_sets
 from recsys.retrieval.embedding_archive import EmbeddingArchive, fingerprint, validate_ids
 from recsys.utils.config import load_config
 
@@ -20,22 +20,6 @@ def load_mapping(path: Path, expected_count: int) -> pd.Series:
     validate_ids(frame.index.to_numpy(), "original IDs")
     validate_ids(frame.idx.to_numpy(), "mapped IDs", expected_count)
     return frame.idx
-
-
-def load_validation_sets(processed: Path, num_users: int, num_items: int):
-    columns = ["userId_idx", "movieId_idx"]
-    train = pd.read_parquet(processed / "train.parquet", columns=columns)
-    val = pd.read_parquet(processed / "val.parquet", columns=columns)
-    for frame in (train, val):
-        for name, count in zip(columns, (num_users, num_items)):
-            ids = frame[name].to_numpy()
-            if not np.issubdtype(ids.dtype, np.integer) or (ids < 0).any() or (ids >= count).any():
-                raise ValueError(f"Invalid interaction IDs: {name}")
-    history = train[train.userId_idx.isin(val.userId_idx.unique())]
-    seen, truth = build_eval_sets(history, val)
-    if not truth:
-        raise ValueError("No eligible validation users")
-    return seen, truth
 
 
 @torch.no_grad()

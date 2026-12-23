@@ -14,8 +14,8 @@ Branch `recsys-improvements`. Original repository authorship and MIT license ret
 | --- | --- | --- | --- |
 | Existing training changes | `217ebae` | 28 core and 2 FAISS tests; validation metrics reproduced | Complete |
 | 1. Embedding export | `349ab56` | 36 core tests; real NPZ verified | Complete |
-| 2. Robust indexes | Index implementation commit | 36 core and 16 FAISS tests; both index types built and reloaded | Complete |
-| 3. Exact and seen-aware retrieval | — | — | Pending |
+| 2. Robust indexes | `b8f8a82` | 36 core and 16 FAISS tests; both index types built and reloaded | Complete |
+| 3. Exact and seen-aware retrieval | Search implementation commit | 36 core and 21 FAISS tests; exact metrics reproduced | Complete |
 | 4. ANN benchmark | — | — | Pending |
 | 5. Candidate generation | — | — | Pending |
 | 6. Historical features | — | — | Pending |
@@ -45,3 +45,17 @@ SciPy is absent, so the existing A/B test module cannot collect. The environment
 Flat inner-product indexes scan the full catalog; IVF partitions catalog vectors and searches selected clusters. Both use unit-normalized float32 vectors and stable external mapped IDs. Input validation rejects nonfinite/zero vectors, wrong dimensions, duplicate/out-of-range IDs and invalid IVF parameters. Metadata records source, index, and ID fingerprints; the loader rejects mismatches. Legacy index files require rebuilding with metadata.
 
 Smoke-tested the real archive in a scratch directory: FlatIP index size 5,040,173 bytes; IVFFlat (128 lists, 8 probes) index size 5,231,563 bytes. Reloaded both using the source fingerprints and retrieved 200 neighbors for one validation query. This is a compatibility smoke test; ANN settings are pending the controlled benchmark.
+
+### Seen-aware search
+
+Shared search filters observed training positives, increases retrieval depth when needed, and increases the IVF probe count on a per-query basis if the current lists are exhausted. Per-query FAISS search parameters preserve the index's configured probe setting. The result records the number of search calls and final probe count. FlatIP scans the entire index, establishing the exact eligible-neighbor reference.
+
+Validation results over 1,568 users and 12,937 eligible positive user-item pairs:
+
+| Retrieval | Recall@10 | NDCG@10 | Recall@200 |
+| --- | ---: | ---: | ---: |
+| PyTorch exact | 0.023136 | 0.028245 | 0.182520 |
+| FAISS FlatIP | 0.023136 | 0.028245 | 0.182520 |
+| IVF 128/8 smoke test | 0.021765 | 0.026946 | 0.159961 |
+
+Every reported metric matched between PyTorch exact and FlatIP. Supplemental probe/refill and empty-catalog cases are covered by regression tests. The validation evaluator verifies source fingerprints and eligible user identity before search.
