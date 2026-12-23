@@ -56,16 +56,44 @@ class TwoTower(nn.Module):
         i = self.item_tower(items)
         return u, i
 
-    def info_nce_loss(self, users: torch.Tensor, items: torch.Tensor) -> torch.Tensor:
-        """In-batch sampled-softmax loss.
+    
+    def info_nce_loss(
+        self,
+        users: torch.Tensor,
+        items: torch.Tensor,
+        positive_mask=None,
+    ) -> torch.Tensor:
 
-        Every other positive item in the batch acts as an implicit negative for a
-        given user, which is the standard two-tower training trick.
-        """
         u, i = self.forward(users, items)
+
         logits = (u @ i.t()) / self.temperature
-        labels = torch.arange(u.size(0), device=u.device)
+
+        labels = torch.arange(
+            u.size(0),
+            device=u.device,
+        )
+
+        if positive_mask is not None:
+
+            if positive_mask.shape != logits.shape:
+                raise ValueError("Invalid positive mask shape")
+
+            # Preserve the designated diagonal positives
+            off_diagonal = (
+                labels[:, None] != labels[None, :]
+            )
+
+            false_negative_mask = (
+                positive_mask & off_diagonal
+            )
+
+            logits = logits.masked_fill(
+                false_negative_mask,
+                torch.finfo(logits.dtype).min,
+            )
+
         return F.cross_entropy(logits, labels)
+
 
     @torch.no_grad()
     def item_embeddings(self, item_ids: torch.Tensor) -> torch.Tensor:
