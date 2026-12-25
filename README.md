@@ -2,7 +2,7 @@
 
 **Maintainer:** Snigdha Reddy Komrelly ([GitHub](https://github.com/snigdhareddyyyy-droid))
 
-This project builds on the existing MIT-licensed implementation by Harsh Rao. The original license and history are retained. This development branch is focused on independently understanding, reproducing, testing, and extending the recommendation pipeline. See [the development roadmap](docs/development_roadmap.md) for planned work and verification status.
+This project builds on the existing MIT-licensed implementation by Harsh Rao. The original license and history are retained. This development branch is focused on independently understanding, reproducing, testing, and extending the recommendation pipeline. See [the progress tracker](docs/improvement_progress.md) for reproduced model and HTTP benchmark results.
 
 A production-grade movie recommendation system on **MovieLens-25M**, built as a
 two-stage **retrieval + re-ranking** pipeline with a complete MLOps lifecycle:
@@ -96,7 +96,7 @@ make features           # distributed Spark feature engineering
 
 ```bash
 docker compose up -d mlflow  # Start the configured tracking server
-make train-retrieval         # two-tower retrieval (logs to MLflow)
+make train-retrieval         # two-tower retrieval; the CLI supports --mlflow
 make export-embeddings       # export vectors with PyTorch
 make index                   # build the FAISS ANN index in a separate process
 python -m recsys.retrieval.generate_candidates  # ranker training data
@@ -107,7 +107,7 @@ make export-serving          # precompute users and known-positive history for s
 ### 4. Evaluate & A/B test
 
 ```bash
-python -m recsys.evaluation.evaluate     # Recall@K / NDCG@K on the test split
+python -m recsys.evaluation.evaluate --output artifacts/e2e_val_holdout.json  # reserved validation users
 make ab-test                             # offline A/B significance analysis
 ```
 
@@ -118,6 +118,12 @@ make serve              # uvicorn on :8080
 # or the full stack (API + MLflow + Prometheus + Grafana):
 make docker-up
 ```
+
+The API loads the manifest at `artifacts/serving_manifest.json`. Set
+`RECSYS_SERVING_MANIFEST` to choose a different verified bundle for local serving.
+With the Compose MLflow server running, `make register-models` registers the
+verified retrieval and best-iteration ranker flavors. Registration is separate
+from API startup.
 
 Request a recommendation:
 
@@ -130,26 +136,46 @@ curl -s -X POST http://localhost:8080/recommend \
 ### 6. Deploy to Kubernetes
 
 ```bash
-make k8s-apply          # namespace, configmap, deployment, service, HPA, ingress
+make k8s-apply
 ```
+
+The deployment expects a prepopulated `recsys-artifacts` PVC with `artifacts/`
+and `data/` subdirectories. Keep the manifest's relative paths intact, including
+the processed mapping and history files and the historical feature snapshot.
+Use a storage class that supports the configured read-only access mode across
+replicas. CPU autoscaling requires the cluster's resource metrics API. The
+Ingress exposes `/recommend`. Health probes and metrics use the internal service.
 
 ## Serving API
 
-| Method | Path          | Description                                   |
-| ------ | ------------- | --------------------------------------------- |
-| `POST` | `/recommend`  | Top-K recommendations for a user (A/B routed) |
-| `GET`  | `/health`     | Liveness/readiness with model-load status     |
-| `GET`  | `/metrics`    | Prometheus metrics (latency, RPS by variant)  |
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/recommend` | Recommendations keyed by original MovieLens IDs, with optional seen-positive exclusion |
+| `GET` | `/live` | Process liveness |
+| `GET` | `/ready`, `/health` | Verified artifact readiness |
+| `GET` | `/metrics` | Prometheus request counts, handler latency and worker readiness |
 
-## Monitoring & alerting
+The worker limits concurrent inference with `RECSYS_MAX_INFLIGHT` and returns
+HTTP 503 with `Retry-After` when capacity is occupied.
 
-- **Grafana**: `http://localhost:3000` (admin/admin) — p99 latency, per-arm RPS,
-  drift share, and offline Recall@10 panels.
-- **Prometheus**: `http://localhost:9090` — scrapes the API and model-health
-  exporter; alert rules in [`monitoring/alerts.yml`](monitoring/alerts.yml) page on
-  p99 SLA breaches, dataset drift, and Recall@10 regressions.
-- **Evidently**: `make drift` generates an HTML drift report and a JSON summary
-  consumed by the exporter.
+## Monitoring and load testing
+
+The Compose Prometheus instance scrapes the API. Its Grafana dashboard shows
+successful throughput, p50/p95/p99 handler latency, 5xx share, and readiness.
+The 60 ms handler-latency alert is an operational threshold. The measured
+client-side latency includes HTTP overhead. The default stack measures live
+traffic, and `make drift` generates a separate offline drift report.
+
+```bash
+PYTHONPATH=src .venv/bin/python -B scripts/load_test.py \
+  --url http://127.0.0.1:8080 --rps 500 --duration 12 --warmup 3 \
+  --concurrency 32 --unknown-fraction .02 --output artifacts/load_500.json
+```
+
+The load test samples original IDs from the processed user map and reports
+successful RPS, HTTP and transport errors, client-side drops, and success
+latency percentiles. See the tracker for the measured local workload and its
+limitations.
 
 ## Development
 

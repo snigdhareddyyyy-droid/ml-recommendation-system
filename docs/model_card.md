@@ -4,35 +4,38 @@
 
 - **Owner**: Harsh Rao
 - **Task**: Top-K movie recommendation (implicit feedback)
-- **Stages**: two-tower embedding retrieval (PyTorch) → XGBoost pairwise re-ranking
+- **Stages**: two-tower embedding retrieval (PyTorch) → XGBoost `rank:ndcg` re-ranking
 - **Training data**: MovieLens-25M, ratings ≥ 4.0 treated as implicit positives,
   5-core filtered, temporally split (most recent 30 days held out for test).
 
 ## Intended use
 
 Candidate generation and ranking for personalized movie recommendations. Inputs
-are contiguous user indices; outputs are ranked item indices with scores.
+are original MovieLens user IDs. Outputs contain original movie IDs with scores.
 
 ## Metrics
 
-| Metric    | Baseline (MF) | This model |
-| --------- | ------------- | ---------- |
-| Recall@10 | 0.347         | **0.410**  |
-| NDCG@10   | 0.301         | **0.366**  |
-| MAP@10    | 0.182         | **0.214**  |
+Final offline test results on 1,422 eligible users, with training and validation
+positives excluded from each recommendation list:
 
-Latency: p99 < 60 ms at 500 RPS (3-replica Kubernetes deployment).
+| Model | Recall@10 | NDCG@10 | Recall@200 |
+| --- | ---: | ---: | ---: |
+| Exact MF | 0.026129 | 0.028102 | 0.232512 |
+| Two-tower retrieval | 0.023993 | 0.022876 | 0.148399 |
+| Retrieval + ranker | 0.041252 | 0.039506 | 0.148399 |
+
+The [progress tracker](improvement_progress.md) records the fixed evaluation
+protocol and local HTTP measurements.
 
 ## Training configuration
 
 - Embedding dim 64, towers `[256, 128]`, dropout 0.1.
 - InfoNCE temperature 0.07, in-batch negatives, AdamW (lr 1e-3, wd 1e-5).
-- Ranker: `rank:pairwise`, max_depth 8, eta 0.1, NDCG@10 early stopping.
+- Ranker uses `rank:ndcg`, max_depth 8, eta 0.1 and best iteration 23 (zero-based).
 
 ## Limitations
 
-- Cold-start users/items are not handled by the id-based towers; a content/feature
-  fallback is recommended for unseen entities.
+- Unknown users receive historical popularity recommendations. New items require updated catalog artifacts.
 - Trained on MovieLens preferences, which are not representative of all populations.
 - Offline metrics are a proxy; online behavior is validated via A/B testing.
 

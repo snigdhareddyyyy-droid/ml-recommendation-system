@@ -5,5 +5,8 @@ metadata:
   namespace: recsys
 data:
   RECSYS_LOG_LEVEL: "INFO"
-  MLFLOW_TRACKING_URI: "http://mlflow.recsys.svc.cluster.local:5000"
   RECSYS_CONFIG_DIR: "/app/configs"
+  RECSYS_SERVING_MANIFEST: "/app/artifacts/serving_manifest.json"
+  RECSYS_MAX_INFLIGHT: "8"
+  OMP_NUM_THREADS: "1"
+  OPENBLAS_NUM_THREADS: "1"

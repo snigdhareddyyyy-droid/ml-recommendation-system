@@ -40,23 +40,45 @@ spec:
             limits:
               cpu: "2"
               memory: "2Gi"
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            periodSeconds: 2
+            failureThreshold: 30
           readinessProbe:
             httpGet:
-              path: /health
+              path: /ready
               port: 8080
-            initialDelaySeconds: 15
-            periodSeconds: 10
+            periodSeconds: 5
           livenessProbe:
             httpGet:
-              path: /health
+              path: /live
               port: 8080
-            initialDelaySeconds: 30
-            periodSeconds: 20
+            periodSeconds: 15
           volumeMounts:
-            - name: artifacts
+            - name: bundle
               mountPath: /app/artifacts
+              subPath: artifacts
               readOnly: true
+            - name: bundle
+              mountPath: /app/data
+              subPath: data
+              readOnly: true
+            - name: temp
+              mountPath: /tmp
       volumes:
-        - name: artifacts
+        - name: bundle
           persistentVolumeClaim:
             claimName: recsys-artifacts
+            readOnly: true
+        - name: temp
+          emptyDir: {}

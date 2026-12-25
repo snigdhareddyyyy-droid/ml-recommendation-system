@@ -30,8 +30,8 @@ class Recommender:
         self.features: ParquetFeatureStore | None = None
         self.top_k = positive_int(cfg.model["retrieval"]["top_k"], "top_k")
 
-    def load(self) -> "Recommender":
-        manifest_path = Path(os.getenv("RECSYS_SERVING_MANIFEST", self.cfg.serving.manifest))
+    def load(self, manifest_path: Path | None = None) -> "Recommender":
+        manifest_path = manifest_path or Path(os.getenv("RECSYS_SERVING_MANIFEST", self.cfg.serving.manifest))
         manifest = json.loads(manifest_path.read_text())
         if manifest["version"] != 1 or manifest["history"] != "train+val":
             raise ValueError("Unsupported serving manifest")

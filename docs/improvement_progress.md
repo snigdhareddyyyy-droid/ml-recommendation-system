@@ -8,7 +8,7 @@ Branch `recsys-improvements`. Original repository authorship and MIT license ret
 - Validation cohort: 1,568 users with at least one unseen relevant item.
 - Initial checkpoint: `artifacts/two_tower_masked_5epochs/two_tower.pt` (64 dimensions, seed 42, best epoch 5).
 - Reproduced CPU validation metrics: Recall@10 0.023136, NDCG@10 0.028245, Recall@200 0.182520. The prior unmasked five-epoch Recall@200 (0.155515) is from the existing experiment record. No retraining was performed.
-- Use `PYTHONPATH=src .venv/bin/python -B -m pytest -o addopts='' -p no:cacheprovider`. The package is not installed editable in the environment. Run FAISS tests separately; exclude `tests/test_ab.py` from the core suite until SciPy is available.
+- Use `PYTHONPATH=src .venv/bin/python -B -m pytest -o addopts='' -p no:cacheprovider`. The package is not installed editable in the environment. Run FAISS/XGBoost tests separately from the PyTorch core suite on macOS. Spark tests require a JVM and a local loopback socket.
 
 | Step | Commit | Verification | Status |
 | --- | --- | --- | --- |
@@ -21,8 +21,8 @@ Branch `recsys-improvements`. Original repository authorship and MIT license ret
 | 6. Historical features | `31e9015` | 41 core, 26 FAISS and 2 Spark tests; full snapshot and parity verified | Complete |
 | 7. Ranker | `04f8d18` | 41 core and 4 XGBoost tests; deterministic two-objective comparison | Complete |
 | 8. End-to-end evaluation | `019351b` | 41 core, 32 native-library tests; validation holdout and fixed final test | Complete |
-| 9. Online feature store | Serving implementation commit | 41 core and 35 native-library tests; real serving smoke test | Complete |
-| 10. Serving and operations | — | — | Pending |
+| 9. Online feature store | `5fde37a` | 41 core and 35 native-library tests; real serving smoke test | Complete |
+| 10. Serving and operations | Operations implementation commit | 44 core, 39 native/serving and 2 Spark tests; real registry and HTTP runs | Complete |
 
 ## Interview notes and measurements
 
@@ -38,7 +38,7 @@ Measured `artifacts/retrieval_masked_v1/embeddings.npz` using the initial checkp
 
 ### Environment limits
 
-SciPy is absent, so the existing A/B test module cannot collect. The environment also lacks the declared Spark, XGBoost, FastAPI and MLflow packages. These are prerequisites for later runtime checks. Existing datasets, checkpoints, experiment files and `.coverage` were excluded from staging.
+At step 1, SciPy, Spark, XGBoost, FastAPI and MLflow were absent. Later steps installed and verified their required versions in the existing environment. Existing datasets, checkpoints, experiment files and `.coverage` were excluded from staging.
 
 ### Robust indexes
 
@@ -139,3 +139,70 @@ The ID-only user tower is precomputed for every mapped user in `artifacts/retrie
 `artifacts/serving_manifest.json` points to the fixed checkpoint, state, selected index/IDs, mappings and histories, historical feature snapshot, and ranker. Startup checks SHA-256 provenance and dimensions before accepting requests. Original MovieLens IDs are the public API contract; mapped IDs remain internal. Seen filtering is honored per request, and unknown original user IDs receive catalog popularity recommendations from the frozen historical snapshot. Cold-start scores are historical popularity counts.
 
 Real smoke test: verified artifacts loaded in 0.172 seconds, with PyTorch absent from the inference worker, and returned 10 valid recommendations in the control, treatment and cold-start paths. Both personalized paths excluded known seen positives. The unit tests cover ID translation, ranking feature use, seen exclusion and opt-out, unknown users, bounds, artifact corruption and no-overwrite behavior.
+
+### Serving reliability, registry and deployment
+
+FastAPI verifies all artifacts in its lifespan. A failed artifact load prevents
+startup. Readiness reflects loaded artifacts, and liveness checks the process.
+Each worker admits at most eight in-flight recommendations by default and
+returns HTTP 503 with `Retry-After` when occupied. The Prometheus registry counts
+responses by HTTP status and variant, including validation errors and overload.
+Handler timing is separate from latency measured by the HTTP client. Prometheus
+starts independently so it can surface failed API startup. The dashboard and
+alerts use live request metrics, readiness and scrape health. The 60 ms alert
+threshold is a configuration choice.
+
+The online store now gathers indexed float32 feature rows from the verified
+Parquet snapshot. It avoids per-request DataFrame merges and reuses the offline
+column order and null policy. Exact matrix parity passed for all 313,600
+candidate rows across 1,568 groups. This changed feature access only; model
+weights, feature values, index settings and the offline test report were preserved.
+
+MLflow 2.11.3 required setuptools 80.9.0 for `pkg_resources` and SQLAlchemy
+2.0.36 for its SQLite backend. The local SQLite registry published
+`two_tower_retrieval` v2 and
+`xgb_ranker` v2 in run
+`f0eea7e355ec4e258d0d3926685cd841`. The retrieval flavor carries user vectors, seen history,
+FAISS artifacts, original ID mappings and an input schema. The ranker flavor
+stores only the trees through its best iteration. Reloading both flavors
+reproduced serving predictions, and loading both final versions by registry URI
+worked from a separate process. The registration report is
+`artifacts/retrieval_masked_v1/registry_v1/registration_v2.json`; version 1 and
+its report were retained as the initial verification.
+
+`docker compose config --quiet` passed, and `kubectl kustomize` rendered all seven
+manifests. The image uses one unprivileged inference worker and dedicated runtime
+dependencies; Compose and Kubernetes mount the data and artifacts read-only.
+Kubernetes uses separate readiness, startup and liveness probes and CPU-based
+autoscaling. The Docker daemon was unavailable and no Kubernetes deployment was
+run, so container and cluster runtime behavior remain unverified.
+
+### Measured HTTP throughput and latency
+
+Client and server shared an Apple M4 Pro under macOS-27.0.1-arm64-arm-64bit. The server used
+one Uvicorn worker, eight inference slots and one native thread. Requests used
+`k=10`, seen-positive exclusion, deterministic A/B routing and a 2% probability
+of a cold user. The HTTP client used 32 concurrent slots, a five-second timeout
+and three seconds of warm-up per workload. Each row reports successful
+completions per elapsed second, all scheduled failures including client drops,
+and client-observed latency over successful responses.
+
+| Workload | Timed seconds | Scheduled | Successful RPS | Errors | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Per-request joins, 500 offered | 12 | 6,000 | 308.93 | 2,259 (37.65%) | 41.07 | 178.15 | 312.52 |
+| Indexed lookup, 50 offered | 12 | 600 | 50.00 | 0 (0.00%) | 5.47 | 7.18 | 7.65 |
+| Indexed lookup, 150 offered | 12 | 1,800 | 149.99 | 0 (0.00%) | 2.47 | 3.74 | 4.76 |
+| Indexed lookup, 300 offered | 12 | 3,600 | 300.00 | 0 (0.00%) | 1.85 | 2.45 | 3.06 |
+| Indexed lookup, 500 offered | 12 | 6,000 | 500.00 | 0 (0.00%) | 1.47 | 1.75 | 1.91 |
+| Indexed lookup, 500 offered, repeat | 30 | 15,000 | 499.83 | 5 (0.03%) | 1.51 | 1.76 | 1.97 |
+
+The first 500-RPS run had 1,217 HTTP 503s and 1,042 client drops. The 30-second
+confirmation had five HTTP 503s and zero transport errors or client drops. The indexed
+lookup rerun used the same artifact manifest, server admission limit and request
+mix. The final process used 381.4 MiB RSS after the runs.
+The live Prometheus scrape included the expected request and error counters.
+
+Reports and server logs are under `artifacts/retrieval_masked_v1/serving_benchmark_v1/`
+and `artifacts/retrieval_masked_v1/serving_benchmark_v2/`. This loopback test
+measured a short local workload. Production capacity and multi-replica latency
+remain unmeasured.

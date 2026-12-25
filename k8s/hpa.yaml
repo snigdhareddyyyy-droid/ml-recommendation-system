@@ -17,13 +17,6 @@ spec:
         target:
           type: Utilization
           averageUtilization: 65
-    - type: Pods
-      pods:
-        metric:
-          name: recsys_request_latency_seconds
-        target:
-          type: AverageValue
-          averageValue: "40m"   # keep avg latency under 40ms to protect p99 SLA
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 120

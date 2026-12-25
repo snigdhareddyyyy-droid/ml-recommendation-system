@@ -27,6 +27,9 @@ def test_feature_join_and_online_parity(tmp_path):
     online = ParquetFeatureStore(tmp_path).assemble(
         100, candidates.movieId.to_numpy(), candidates.retrieval_score.to_numpy())
     np.testing.assert_array_equal(online, offline[FEATURE_COLUMNS].to_numpy(np.float32))
+    missing = ParquetFeatureStore(tmp_path).assemble(999, np.array([9999, 502]), np.array([.8, .7]))
+    np.testing.assert_array_equal(missing[:, :4], np.zeros((2, 4), dtype=np.float32))
+    np.testing.assert_array_equal(missing[0, 4:-1], np.zeros(4, dtype=np.float32))
     with pytest.raises(ValueError, match="missing"):
         join_ranking_features(candidates.assign(userId=0), users, items)
     with pytest.raises(pd.errors.MergeError):

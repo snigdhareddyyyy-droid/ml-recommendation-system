@@ -5,15 +5,14 @@ metadata:
   namespace: recsys
   annotations:
     nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
-    nginx.ingress.kubernetes.io/limit-rps: "500"
 spec:
   ingressClassName: nginx
   rules:
     - host: recsys.local
       http:
         paths:
-          - path: /
-            pathType: Prefix
+          - path: /recommend
+            pathType: Exact
             backend:
               service:
                 name: recsys-api
