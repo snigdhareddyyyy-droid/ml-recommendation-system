@@ -22,7 +22,7 @@ Branch `recsys-improvements`. Original repository authorship and MIT license ret
 | 7. Ranker | `04f8d18` | 41 core and 4 XGBoost tests; deterministic two-objective comparison | Complete |
 | 8. End-to-end evaluation | `019351b` | 41 core, 32 native-library tests; validation holdout and fixed final test | Complete |
 | 9. Online feature store | `5fde37a` | 41 core and 35 native-library tests; real serving smoke test | Complete |
-| 10. Serving and operations | Operations implementation commit | 44 core, 39 native/serving and 2 Spark tests; real registry and HTTP runs | Complete |
+| 10. Serving and operations | `e8f0f91` | 44 core, 39 native/serving and 2 Spark tests; real registry and HTTP runs | Complete |
 
 ## Interview notes and measurements
 
