@@ -174,8 +174,8 @@ its report were retained as the initial verification.
 manifests. The image uses one unprivileged inference worker and dedicated runtime
 dependencies; Compose and Kubernetes mount the data and artifacts read-only.
 Kubernetes uses separate readiness, startup and liveness probes and CPU-based
-autoscaling. The Docker daemon was unavailable and no Kubernetes deployment was
-run, so container and cluster runtime behavior remain unverified.
+autoscaling. The Docker daemon was unavailable during the initial verification. The
+follow-up below covers Compose runtime behavior. Kubernetes runtime remains unverified.
 
 ### Measured HTTP throughput and latency
 
@@ -205,4 +205,45 @@ The live Prometheus scrape included the expected request and error counters.
 Reports and server logs are under `artifacts/retrieval_masked_v1/serving_benchmark_v1/`
 and `artifacts/retrieval_masked_v1/serving_benchmark_v2/`. This loopback test
 measured a short local workload. Production capacity and multi-replica latency
+remain unmeasured.
+
+### Docker Compose runtime verification
+
+Built the serving image and started all four services in an isolated Compose
+project. Docker Desktop ran Docker Engine 29.1.3, and the VM had 14 CPUs and
+7.65 GiB memory. The first build timed out downloading a Python wheel. The
+Dockerfile now caches pinned dependency downloads in BuildKit and allows a
+90-second read timeout. The cache stays outside the runtime image. The
+`linux/arm64` API ran one Uvicorn worker with eight inference slots and loaded
+the serving manifest from the existing read-only artifact and data mounts.
+Control, treatment and cold-start requests returned valid original IDs. Both
+personalized responses excluded seen positives. The MLflow experiment API
+responded from its Compose SQLite store, Prometheus scraped the API and loaded
+the alert rules, and Grafana served the provisioned dashboard.
+
+The verification used loopback ports 18080, 15000, 19090 and 13000 for the API,
+MLflow, Prometheus and Grafana respectively. macOS already occupied port 5000.
+The port and container name overrides were temporary. The existing local MLflow
+registry and model artifacts were preserved.
+
+The container received the same 500-RPS workload as the prior local Uvicorn
+confirmation. Both scheduled 15,000 requests over 30 seconds with three seconds
+of warm-up, 32 client slots, seed 42, `k=10`, seen exclusion and a 2% cold-user
+probability. Latencies are client-observed for successful responses.
+
+| Environment | Successful RPS | Errors | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Local Uvicorn | 499.83 | 5 (0.033%) | 1.51 | 1.76 | 1.97 |
+| Docker Compose | 499.62 | 11 (0.073%) | 2.45 | 3.48 | 4.53 |
+
+Compose completed 14,989 of 15,000 timed requests. All 11 failures were HTTP
+503 overload responses, with zero transport errors or client drops. Compose
+p99 was 2.56 ms higher. Live Prometheus counters accounted for all 16,500
+warm-up and timed requests. Raw benchmark, comparison, stack checks, scrape,
+and port override are in `artifacts/retrieval_masked_v1/compose_benchmark_v1/`.
+The verification containers were stopped after the run.
+
+This is a single-worker comparison from the same Mac, using a previously
+recorded native baseline. The container path includes Docker Desktop networking
+and all four Compose services were active. Kubernetes and production capacity
 remain unmeasured.

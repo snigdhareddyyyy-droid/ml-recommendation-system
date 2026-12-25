@@ -15,7 +15,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 curl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements-serving.txt ./
-RUN pip install -r requirements-serving.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    env -u PIP_NO_CACHE_DIR pip --timeout 90 --retries 5 install -r requirements-serving.txt
 
 COPY pyproject.toml README.md LICENSE requirements.txt ./
 COPY src ./src
