@@ -12,7 +12,6 @@ from recsys.utils.config import load_config
 from recsys.utils.logging import get_logger
 from recsys.utils.seed import set_seed
 
-
 log = get_logger(__name__)
 
 def train_one_epoch(model, loader, optimizer, device):

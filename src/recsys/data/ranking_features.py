@@ -8,7 +8,6 @@ import pandas as pd
 
 from recsys.retrieval.embedding_archive import fingerprint
 
-
 USER_FEATURE_COLUMNS = [
     "user_activity_count", "user_mean_rating", "user_rating_std", "user_recency_days",
 ]

@@ -1,7 +1,6 @@
 import numpy as np
 import pandas as pd
 import pytest
-
 from recsys.data.ranking_features import FEATURE_COLUMNS, join_ranking_features
 from recsys.serving.feature_store import ParquetFeatureStore
 

@@ -6,9 +6,9 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from recsys.data.id_mapping import load_mapping
 from recsys.evaluation.evaluate_two_tower import encode_items, load_two_tower_model
 from recsys.evaluation.protocol import load_validation_sets
-from recsys.data.id_mapping import load_mapping
 from recsys.retrieval.embedding_archive import EmbeddingArchive, fingerprint
 from recsys.utils.config import load_config
 

@@ -22,7 +22,7 @@ log = get_logger(__name__)
 
 
 class Recommender:
-    def __init__(self, cfg):
+    def __init__(self, cfg) -> None:
         self.cfg = cfg
         self.state: ServingState | None = None
         self.index: ANNIndex | None = None
@@ -30,7 +30,7 @@ class Recommender:
         self.features: ParquetFeatureStore | None = None
         self.top_k = positive_int(cfg.model["retrieval"]["top_k"], "top_k")
 
-    def load(self, manifest_path: Path | None = None) -> "Recommender":
+    def load(self, manifest_path: Path | None = None) -> Recommender:
         manifest_path = manifest_path or Path(os.getenv("RECSYS_SERVING_MANIFEST", self.cfg.serving.manifest))
         manifest = json.loads(manifest_path.read_text())
         if manifest["version"] != 1 or manifest["history"] != "train+val":
@@ -48,13 +48,14 @@ class Recommender:
         user_map = load_mapping(sources["user_map"], state.num_users)
         original_items = original_ids_by_index(load_mapping(sources["item_map"], state.num_items))
         index = ANNIndex.load(paths["index"], paths["ids"], expected_fingerprints=state.fingerprints)
-        if (index.dim != state.user_vectors.shape[1] or len(index.item_ids) != state.num_items
+        if (index.item_ids is None or index.dim != state.user_vectors.shape[1] or len(index.item_ids) != state.num_items
                 or not np.array_equal(np.sort(index.item_ids), np.arange(state.num_items))):
             raise ValueError("Serving state and index dimensions or IDs differ")
         verify_ranker_bundle(paths["ranker"], paths["features"], state.fingerprints, paths["index"])
         features = ParquetFeatureStore(paths["features"])
         ranker = XGBRanker(RankerConfig(nthread=1)).load(paths["ranker"] / "xgb_ranker.json")
         from recsys.data.ranking_features import FEATURE_COLUMNS
+        assert ranker.booster is not None
         if ranker.booster.num_features() != len(FEATURE_COLUMNS):
             raise ValueError("Ranker feature dimension does not match serving schema")
         popularity = features.popularity(original_items)
@@ -70,13 +71,14 @@ class Recommender:
     def known_user(self, user_id: int) -> bool:
         if self.state is None:
             raise RuntimeError("Recommender is not loaded")
-        if isinstance(user_id, bool) or not isinstance(user_id, (int, np.integer)) or user_id < 0:
+        if isinstance(user_id, bool) or not isinstance(user_id, int | np.integer) or user_id < 0:
             raise ValueError("user_id must be a nonnegative original MovieLens ID")
         return user_id in self.user_map
 
     def retrieve(self, user_id: int, exclude_seen: bool = True) -> tuple[np.ndarray, np.ndarray]:
         if not self.known_user(user_id):
             return self.popular_items[:self.top_k], self.popular_scores[:self.top_k]
+        assert self.state is not None and self.index is not None
         mapped = self.user_map[user_id]
         seen = self.state.seen(mapped) if exclude_seen else set()
         result = search_unseen(self.index, self.state.user_vectors[mapped], seen, self.top_k)
@@ -94,6 +96,7 @@ class Recommender:
             raise ValueError("Cold-start variant requires an unknown user")
         items, scores = self.retrieve(user_id, exclude_seen)
         if known and variant == "treatment" and len(items):
+            assert self.ranker is not None and self.features is not None
             scores = self.ranker.predict(self.features.assemble(user_id, items, scores))
         order = np.argsort(-scores, kind="stable")[:k]
         return [(int(items[i]), float(scores[i])) for i in order]

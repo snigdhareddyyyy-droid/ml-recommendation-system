@@ -68,7 +68,8 @@ flowchart TD
 
 Precomputed vectors let the inference worker serve requests without running
 PyTorch. MLflow registration is optional. The API loads its serving bundle from
-the local filesystem or a read-only mount.
+the local filesystem or a read-only mount. See the [architecture guide](docs/architecture.md)
+for artifact paths, compatibility checks, and monitoring.
 
 ## Tech stack
 
@@ -117,8 +118,8 @@ All failures were HTTP 503 overload responses. Kubernetes ran on one local node
 through a loopback NodePort. The HPA received CPU metrics and stayed at three
 replicas. Ingress routing and production capacity were outside the benchmark.
 
-The merged implementation passed **85 local tests** across the core, native-library,
-and Spark suites. Offline and online feature assembly matched across **313,600
+The implementation passed **86 local tests** across the core, serving, Spark,
+and drift suites. Offline and online feature assembly matched across **313,600
 candidate rows**. See the [model card](docs/model_card.md) for training details
 and model limitations.
 
@@ -126,7 +127,8 @@ and model limitations.
 
 Use Python 3.11 in an active virtual environment and a JDK for Spark. Run the
 commands from the repository root. The pipeline writes generated data and
-model artifacts under `data/` and `artifacts/`.
+model artifacts under `data/` and `artifacts/`. Use a fresh output directory for
+new experiments to preserve existing artifacts.
 
 ### Train and export the serving bundle
 
@@ -176,7 +178,8 @@ python scripts/load_test.py \
   --concurrency 32 --unknown-fraction .02 --output artifacts/load_500.json
 ```
 
-The evaluator defaults to reserved validation users. The load generator reports
+`make ab-test` demonstrates analysis on synthetic samples. The evaluator
+defaults to reserved validation users. The load generator reports
 successful throughput, HTTP and transport errors, client drops, and latency
 percentiles.
 
@@ -202,4 +205,5 @@ After selecting the intended Kubernetes context, apply the manifests with
 
 ## License
 
-[MIT License](LICENSE)
+Project code is distributed under the [MIT License](LICENSE). Download
+MovieLens separately under the [dataset terms](https://files.grouplens.org/datasets/movielens/ml-25m-README.html).

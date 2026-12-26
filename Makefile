@@ -53,7 +53,7 @@ serve: ## Start the FastAPI inference service
 drift: ## Run Evidently drift report
 	python -m recsys.monitoring.drift
 
-ab-test: ## Run offline A/B test analysis
+ab-test: ## Demonstrate A/B test analysis on synthetic samples
 	python -m recsys.evaluation.ab_test
 
 docker-build: ## Build the serving image

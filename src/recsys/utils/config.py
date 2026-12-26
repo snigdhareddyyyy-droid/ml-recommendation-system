@@ -26,7 +26,7 @@ class DotDict(dict):
             raise AttributeError(item) from exc
         return DotDict(value) if isinstance(value, dict) else value
 
-    __setattr__ = dict.__setitem__  # type: ignore[assignment]
+    __setattr__ = dict.__setitem__
 
 
 def _read_yaml(path: Path) -> dict[str, Any]:

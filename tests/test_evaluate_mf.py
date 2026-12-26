@@ -1,9 +1,8 @@
 import pandas as pd
 import torch
-
-from recsys.models.matrix_factorization import MatrixFactorization
 from recsys.evaluation.evaluate_mf import recommend_mf
 from recsys.evaluation.protocol import build_eval_sets
+from recsys.models.matrix_factorization import MatrixFactorization
 
 
 def test_mf_recommendation_scores_and_masking():

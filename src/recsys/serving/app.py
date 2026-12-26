@@ -8,11 +8,23 @@ from contextlib import asynccontextmanager
 
 from anyio import Semaphore, WouldBlock, to_thread
 from fastapi import FastAPI, HTTPException, Request, Response
-from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, Gauge, Histogram, generate_latest
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    CollectorRegistry,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+)
 
 from recsys.serving.ab import ABRouter
 from recsys.serving.recommender import Recommender
-from recsys.serving.schemas import HealthResponse, RecommendedItem, RecommendRequest, RecommendResponse
+from recsys.serving.schemas import (
+    HealthResponse,
+    RecommendedItem,
+    RecommendRequest,
+    RecommendResponse,
+)
 from recsys.utils.config import load_config
 from recsys.utils.logging import get_logger
 

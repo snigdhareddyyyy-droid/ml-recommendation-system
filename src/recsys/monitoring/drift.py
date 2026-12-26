@@ -1,9 +1,7 @@
-"""Data & prediction drift detection with Evidently AI.
+"""Offline data drift comparison between processed train and test ratings.
 
-Compares a reference window (training distribution) against a current window
-(recent production traffic) and emits an HTML report plus a machine-readable
-summary. The summary is consumed by the alerting rules so on-call gets paged
-when the share of drifted features crosses a threshold.
+Writes an Evidently HTML report and a JSON summary for the optional exporter.
+MovieLens user and item indices are categorical features.
 """
 
 from __future__ import annotations
@@ -12,7 +10,8 @@ import json
 from pathlib import Path
 
 import pandas as pd
-from evidently.metric_preset import DataDriftPreset, TargetDriftPreset
+from evidently import ColumnMapping
+from evidently.metric_preset import DataDriftPreset
 from evidently.report import Report
 
 from recsys.utils.config import load_config
@@ -25,8 +24,10 @@ def run_drift_report(
     reference: pd.DataFrame, current: pd.DataFrame, out_dir: Path
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
-    report = Report(metrics=[DataDriftPreset(), TargetDriftPreset()])
-    report.run(reference_data=reference, current_data=current)
+    category_ids = [column for column in ("userId_idx", "movieId_idx") if column in reference]
+    report = Report(metrics=[DataDriftPreset()])
+    report.run(reference_data=reference, current_data=current,
+               column_mapping=ColumnMapping(categorical_features=category_ids))
 
     html_path = out_dir / "drift_report.html"
     report.save_html(str(html_path))

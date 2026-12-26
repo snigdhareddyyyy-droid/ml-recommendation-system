@@ -1,10 +1,4 @@
-"""Online feature-store client for low-latency re-ranking features.
-
-At serving time the ranker needs the same user/item features computed offline by
-Spark. In production these are served from a key-value store (Redis/DynamoDB);
-this module provides a thin interface plus an in-memory implementation backed by
-the offline Parquet tables for local development and tests.
-"""
+"""In-memory ranker feature store backed by historical Spark Parquet tables."""
 
 from __future__ import annotations
 

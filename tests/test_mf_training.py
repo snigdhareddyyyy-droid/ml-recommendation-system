@@ -1,6 +1,5 @@
 import pandas as pd
 import torch
-
 from recsys.models.dataset import BPRDataset
 from recsys.training.train_mf import fit_mf
 

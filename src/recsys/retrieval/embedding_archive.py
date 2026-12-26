@@ -6,7 +6,6 @@ from pathlib import Path
 
 import numpy as np
 
-
 FINGERPRINT_FIELDS = ("checkpoint", "user_map", "item_map", "train", "val")
 
 

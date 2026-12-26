@@ -50,7 +50,7 @@ def load_eval_sets(processed: Path, num_users: int, num_items: int, split: str):
     if split == "test":
         history.append(pd.read_parquet(processed / "val.parquet", columns=columns))
     for frame in [*history, target]:
-        for name, count in zip(columns, (num_users, num_items)):
+        for name, count in zip(columns, (num_users, num_items), strict=True):
             ids = frame[name].to_numpy()
             if not np.issubdtype(ids.dtype, np.integer) or (ids < 0).any() or (ids >= count).any():
                 raise ValueError(f"Invalid interaction IDs: {name}")

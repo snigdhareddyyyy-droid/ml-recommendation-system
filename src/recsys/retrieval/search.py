@@ -28,7 +28,7 @@ def search_unseen(index: ANNIndex, query: np.ndarray, seen: set[int], k: int) ->
         raise RuntimeError("Index must be built or loaded before searching")
     count = len(index.item_ids)
     depth = min(count, k + min(k, len(seen)))
-    probes = index.nprobe
+    probes, nlist = index.nprobe, index.nlist
     calls = 0
     blocked = np.fromiter(seen, dtype=np.int64, count=len(seen))
     while True:
@@ -41,8 +41,8 @@ def search_unseen(index: ANNIndex, query: np.ndarray, seen: set[int], k: int) ->
             break
         if valid.sum() == depth and depth < count:
             depth = min(count, 2 * depth)
-        elif probes is not None and probes < index.nlist:
-            probes = min(index.nlist, 2 * probes)
+        elif probes is not None and nlist is not None and probes < nlist:
+            probes = min(nlist, 2 * probes)
         else:
             break
     return SearchResult(items[eligible][:k], scores[eligible][:k], calls, probes)

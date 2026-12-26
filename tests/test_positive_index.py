@@ -1,11 +1,10 @@
 
 import torch
-import torch.nn.functional as F
-
 from recsys.models.two_tower import TwoTower
 from recsys.training.positive_index import (
     TrainingPositiveIndex,
 )
+from torch.nn import functional
 
 
 def test_training_positive_index():
@@ -86,7 +85,7 @@ def test_unmasked_loss_preserves_baseline():
 
     u, i = model(users, items)
 
-    expected = F.cross_entropy(
+    expected = functional.cross_entropy(
         (u @ i.T) / model.temperature,
         torch.arange(3),
     )

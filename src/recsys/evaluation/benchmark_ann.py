@@ -29,7 +29,7 @@ def neighbor_recall(recommendations, reference, k):
 
 def benchmark_index(index, archive, seen, truth, ks, repeats, reference=None):
     k = max(ks)
-    queries = list(zip(archive.user_ids, archive.user_vectors))
+    queries = list(zip(archive.user_ids, archive.user_vectors, strict=True))
     for user, vector in queries[:32]:
         search_unseen(index, vector, seen.get(int(user), set()), k)
     times_ms = []
@@ -66,7 +66,7 @@ def benchmark_index(index, archive, seen, truth, ks, repeats, reference=None):
         "catalog_coverage": len(catalog) / len(archive.item_ids),
         "expanded_probe_users": expanded,
         "mean_search_calls": calls / len(queries),
-        "latency_ms": dict(zip(("p50", "p95", "p99"), percentiles.tolist())),
+        "latency_ms": dict(zip(("p50", "p95", "p99"), percentiles.tolist(), strict=True)),
         "timed_queries": len(times_ms),
         "index_bytes": int(faiss.serialize_index(index.index).nbytes),
     }

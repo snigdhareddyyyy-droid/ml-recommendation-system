@@ -1,12 +1,10 @@
 """Preprocess raw MovieLens ratings into model-ready interactions.
 
-Steps:
-  1. Binarize ratings into implicit positives using ``rating_threshold``.
-  2. Filter sparse users/items (k-core style) to stabilize embeddings.
-  3. Contiguously re-index user/item ids (required for embedding tables).
-  4. Temporal train/val/test split using the most recent interactions as test.
+Keep ratings at or above the positive threshold and split by time. Apply
+k-core filtering and fit contiguous ID maps on training data. Transform
+validation and test with those maps, dropping unknown users and movies.
 
-Outputs Parquet partitions under ``data/processed`` plus the id-mapping tables.
+Write Parquet split files and ID maps under ``data/processed``.
 """
 
 from __future__ import annotations

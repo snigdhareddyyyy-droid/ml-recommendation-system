@@ -1,29 +1,29 @@
 # Contributing
 
-Thanks for your interest in improving the Recommender system.
-
-## Development setup
+Use Python 3.10 or 3.11 and a JDK for the Spark tests. Start with an active
+virtual environment.
 
 ```bash
-make dev-install     # deps + pre-commit hooks
-make test            # run the suite
-make lint            # ruff + mypy
+make dev-install
+make lint
+make test
 ```
 
-## Workflow
+On macOS, a native-library conflict can require running the PyTorch tests in a
+separate process from the FAISS and XGBoost tests. Spark tests require the local
+Java gateway to bind a loopback socket. Tests use small fixtures and temporary
+artifacts.
 
-1. Branch off `main` (`feat/...`, `fix/...`, `docs/...`).
-2. Keep changes focused; add or update tests for behavior changes.
-3. Run `make format && make lint && make test` before pushing.
-4. Open a PR — CI must be green (lint, type-check, tests on 3.10/3.11, Docker build).
+1. Branch from `main` and keep changes focused.
+2. Update tests when behavior changes. Include artifact compatibility checks
+   when editing the retrieval, ranking, or serving contract.
+3. Run the relevant tests and `git diff --check`. Validate Compose edits with
+   `docker compose config --quiet`.
+4. Open a pull request with the verification commands and any measured results.
+   The CI workflow is configured for lint, type checking, tests, and an image
+   build.
 
-## Code style
-
-- `black` (line length 100) + `ruff` for linting and import sorting.
-- Type hints on public functions; `mypy` runs in CI.
-- Prefer small, composable modules mirroring the `src/recsys/<stage>` layout.
-
-## Commit messages
-
-Use imperative, present-tense subjects (e.g. "Add ANN index builder"). Group
-related changes into a single commit where it aids review.
+Use the repository's configured Black, Ruff, and mypy settings. Keep experiment
+outputs, datasets, checkpoints, and virtual environments out of commits. When
+reporting benchmark results, include the cohort or workload, hardware, and
+error rate.

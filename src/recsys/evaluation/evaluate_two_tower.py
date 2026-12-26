@@ -5,9 +5,9 @@ from pathlib import Path
 import pandas as pd
 import torch
 
-from recsys.models.two_tower import TwoTower
 from recsys.evaluation.metrics import evaluate_recommendations
 from recsys.evaluation.protocol import build_eval_sets
+from recsys.models.two_tower import TwoTower
 from recsys.utils.config import load_config
 
 
@@ -128,7 +128,8 @@ def recommend_two_tower(
         )
 
         for user, vals, ids in zip(
-            batch, values, indices
+            batch, values, indices,
+            strict=True,
         ):
 
             valid = torch.isfinite(vals)

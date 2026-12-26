@@ -36,11 +36,11 @@ def recommend(index: ANNIndex, archive: EmbeddingArchive, seen: dict[int, set[in
               k: int) -> dict[int, list[int]]:
     if index.fingerprints != archive.fingerprints:
         raise ValueError("Index is incompatible with embedding archive")
-    if not np.array_equal(index.item_ids, archive.item_ids):
+    if index.item_ids is None or not np.array_equal(index.item_ids, archive.item_ids):
         raise ValueError("Index item IDs do not match embedding archive")
     return {
         int(user): search_unseen(index, vector, seen.get(int(user), set()), k).items.tolist()
-        for user, vector in zip(archive.user_ids, archive.user_vectors)
+        for user, vector in zip(archive.user_ids, archive.user_vectors, strict=True)
     }
 
 

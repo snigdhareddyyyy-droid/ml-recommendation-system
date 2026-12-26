@@ -5,14 +5,18 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from contextlib import nullcontext
+from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import xgboost as xgb
 
-from recsys.data.ranking_features import FEATURE_COLUMNS, join_ranking_features, snapshot_fingerprints
+from recsys.data.ranking_features import (
+    FEATURE_COLUMNS,
+    join_ranking_features,
+    snapshot_fingerprints,
+)
 from recsys.evaluation.metrics import evaluate_recommendations
 from recsys.evaluation.protocol import load_validation_sets
 from recsys.models.ranker import RankerConfig, XGBRanker
@@ -66,12 +70,12 @@ def grouped_frame(frame: pd.DataFrame):
     frame = frame.sort_values(["userId_idx", "retrieval_rank"], ignore_index=True)
     if frame.duplicated(["userId_idx", "movieId_idx"]).any():
         raise ValueError("Duplicate candidates within a query group")
-    X = frame[FEATURE_COLUMNS].to_numpy(dtype=np.float32)
+    features = frame[FEATURE_COLUMNS].to_numpy(dtype=np.float32)
     if not frame["label"].isin([0, 1]).all():
         raise ValueError("Candidate labels must be binary")
     y = frame["label"].to_numpy(dtype=np.int32)
     groups = frame.groupby("userId_idx", sort=False).size().tolist()
-    return frame, X, y, groups
+    return frame, features, y, groups
 
 
 def ranked_recommendations(frame: pd.DataFrame, scores: np.ndarray) -> dict[int, list[int]]:
@@ -104,8 +108,10 @@ def main() -> None:
     if set(frame.userId_idx.unique()) != set(truth):
         raise ValueError("Candidates are missing eligible validation groups")
     splits = split_query_groups(frame, cfg.seed)
-    train, Xtr, ytr, gtr = grouped_frame(frame[frame.userId_idx.isin(splits["train"])])
-    selection, Xva, yva, gva = grouped_frame(frame[frame.userId_idx.isin(splits["selection"])])
+    train, train_features, ytr, gtr = grouped_frame(frame[frame.userId_idx.isin(splits["train"])])
+    selection, selection_features, yva, gva = grouped_frame(
+        frame[frame.userId_idx.isin(splits["selection"])]
+    )
     selection_truth = {user: truth[user] for user in splits["selection"]}
     ks = sorted(set(cfg.model["two_tower"]["eval_k"] + [10, rc["candidates_per_user"]]))
     retrieval = ranked_recommendations(selection, selection.retrieval_score.to_numpy())
@@ -114,8 +120,10 @@ def main() -> None:
     args.output_dir.mkdir(parents=True, exist_ok=False)
     with (args.output_dir / "query_splits.json").open("x") as output:
         json.dump({"seed": cfg.seed, "splits": splits}, output, indent=2)
+    context: AbstractContextManager[str | None]
     if args.mlflow:
         import mlflow
+
         from recsys.training.mlflow_utils import mlflow_run
         context = mlflow_run(cfg.mlflow.tracking_uri, cfg.mlflow.experiment, "ranker_comparison")
     else:
@@ -131,12 +139,13 @@ def main() -> None:
                 seed=cfg.seed, nthread=args.threads,
             )
             started = time.perf_counter()
-            ranker = XGBRanker(config).fit(Xtr, ytr, gtr, Xva, yva, gva)
+            ranker = XGBRanker(config).fit(train_features, ytr, gtr, selection_features, yva, gva)
             seconds = time.perf_counter() - started
-            predictions = ranked_recommendations(selection, ranker.predict(Xva))
+            predictions = ranked_recommendations(selection, ranker.predict(selection_features))
             metrics = evaluate_recommendations(predictions, selection_truth, ks)
             model_path = args.output_dir / f"{objective.replace(':', '_')}.json"
             ranker.save(model_path)
+            assert ranker.booster is not None
             result = {
                 "objective": objective, "params": config.params(),
                 "num_boost_round": config.num_boost_round,

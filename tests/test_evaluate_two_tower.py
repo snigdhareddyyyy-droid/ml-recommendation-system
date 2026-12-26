@@ -1,11 +1,10 @@
 import torch
-from torch import nn
-
-from recsys.models.two_tower import TwoTower
 from recsys.evaluation.evaluate_two_tower import (
     encode_items,
     recommend_two_tower,
 )
+from recsys.models.two_tower import TwoTower
+from torch import nn
 
 
 def make_test_model():

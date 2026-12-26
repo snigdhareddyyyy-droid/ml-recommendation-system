@@ -1,10 +1,9 @@
-from dataclasses import replace
 import json
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
 import pytest
-
 from recsys.retrieval.ann_index import ANNIndex
 from recsys.retrieval.embedding_archive import FINGERPRINT_FIELDS
 from recsys.serving.feature_store import ParquetFeatureStore

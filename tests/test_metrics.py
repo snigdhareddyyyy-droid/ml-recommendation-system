@@ -1,3 +1,4 @@
+import pytest
 from recsys.evaluation.metrics import (
     average_precision_at_k,
     evaluate_recommendations,
@@ -5,7 +6,6 @@ from recsys.evaluation.metrics import (
     precision_at_k,
     recall_at_k,
 )
-import pytest
 
 
 def test_recall_perfect():

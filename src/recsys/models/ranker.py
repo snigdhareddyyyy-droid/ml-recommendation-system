@@ -61,7 +61,7 @@ class XGBRanker:
         self.config = config or RankerConfig()
         self.booster: xgb.Booster | None = None
 
-    def fit(self, X, y, group, X_val=None, y_val=None, group_val=None) -> "XGBRanker":
+    def fit(self, X, y, group, X_val=None, y_val=None, group_val=None) -> XGBRanker:
         params = self.config.params()
         dtrain = grouped_matrix(X, y, group, self.config.nthread)
         evals = [(dtrain, "train")]
@@ -96,7 +96,7 @@ class XGBRanker:
         with Path(path).open("xb") as output:
             output.write(self.booster.save_raw(raw_format="json"))
 
-    def load(self, path: str | Path) -> "XGBRanker":
+    def load(self, path: str | Path) -> XGBRanker:
         self.booster = xgb.Booster()
         self.booster.load_model(str(path))
         self.booster.set_param({"nthread": self.config.nthread})

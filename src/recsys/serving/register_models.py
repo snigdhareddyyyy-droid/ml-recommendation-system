@@ -17,8 +17,8 @@ from mlflow.types import ColSpec, Schema
 from recsys.retrieval.ann_index import ANNIndex, positive_int
 from recsys.retrieval.search import search_unseen
 from recsys.serving.state import ServingState
-from recsys.utils.config import load_config
 from recsys.training.mlflow_utils import register_logged_model
+from recsys.utils.config import load_config
 
 
 class RetrievalModel(mlflow.pyfunc.PythonModel):
@@ -42,10 +42,10 @@ class RetrievalModel(mlflow.pyfunc.PythonModel):
         for request in model_input.itertuples(index=False):
             user = request.user_id
             k = positive_int(request.k, "k")
-            if (not isinstance(user, (int, np.integer)) or isinstance(user, bool)
+            if (not isinstance(user, int | np.integer) or isinstance(user, bool)
                     or user < 0 or k > self.top_k):
                 raise ValueError("Invalid original user ID or retrieval depth")
-            if not isinstance(request.exclude_seen, (bool, np.bool_)):
+            if not isinstance(request.exclude_seen, bool | np.bool_):
                 raise ValueError("exclude_seen must be Boolean")
             if user not in self.users:
                 items, scores = self.popular_ids[:k], self.popular_scores[:k]
@@ -67,6 +67,7 @@ def inference_booster(booster):
 
 def register_bundle(manifest_path, tracking_uri, experiment, retrieval_name, ranker_name, artifact_root=None):
     import mlflow.xgboost
+
     from recsys.data.ranking_features import FEATURE_COLUMNS
     from recsys.retrieval.embedding_archive import fingerprint
     from recsys.serving.recommender import Recommender

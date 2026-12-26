@@ -1,8 +1,6 @@
-"""Standalone Prometheus exporter for batch/offline model-health metrics.
+"""Standalone Prometheus exporter for the offline Evidently drift summary.
 
-The FastAPI service exports live request metrics; this exporter publishes
-slower-moving signals (drift share, offline Recall@10, registry model version)
-on a scrape endpoint so Grafana can chart model health alongside latency.
+Serves the dataset drift flag and the share of drifted columns on loopback.
 """
 
 from __future__ import annotations
@@ -20,7 +18,6 @@ log = get_logger(__name__)
 
 DRIFT_SHARE = Gauge("recsys_drift_share", "Share of drifted features")
 DATASET_DRIFT = Gauge("recsys_dataset_drift", "Dataset drift flag (1/0)")
-OFFLINE_RECALL = Gauge("recsys_offline_recall_at_10", "Latest offline Recall@10")
 
 
 def _read_summary(path: Path) -> None:
@@ -35,11 +32,14 @@ def _read_summary(path: Path) -> None:
 def main(port: int = 9300, interval: int = 30) -> None:  # pragma: no cover
     cfg = load_config()
     summary = Path(cfg.paths.artifacts_dir) / "monitoring" / "drift_summary.json"
-    start_http_server(port)
-    log.info("Metrics exporter listening on :%d", port)
+    if not summary.is_file():
+        raise FileNotFoundError(f"Run the offline drift report first: {summary}")
+    _read_summary(summary)
+    start_http_server(port, addr="127.0.0.1")
+    log.info("Metrics exporter listening on 127.0.0.1:%d", port)
     while True:
-        _read_summary(summary)
         time.sleep(interval)
+        _read_summary(summary)
 
 
 if __name__ == "__main__":

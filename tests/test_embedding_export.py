@@ -4,7 +4,6 @@ import numpy as np
 import pandas as pd
 import pytest
 import torch
-
 from recsys.models.two_tower import TwoTower
 from recsys.retrieval.embedding_archive import EmbeddingArchive, fingerprint
 from recsys.retrieval.export_embeddings import export_embeddings, load_mapping

@@ -1,6 +1,5 @@
 import numpy as np
 import pytest
-
 from recsys.retrieval.ann_index import ANNIndex
 
 

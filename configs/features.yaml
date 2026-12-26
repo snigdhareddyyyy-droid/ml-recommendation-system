@@ -1,24 +1,21 @@
-# Feature engineering specification (consumed by the Spark pipeline)
+# Columns emitted by the Spark feature snapshots, excluding entity keys.
+# The ranker feature order is defined in recsys.data.ranking_features.
 user_features:
   - user_activity_count
   - user_mean_rating
   - user_rating_std
-  - user_genre_affinity          # top-genre one-hot affinity vector
   - user_recency_days
-  - user_active_hours
+  - user_unique_items
 
 item_features:
   - item_popularity
   - item_mean_rating
   - item_rating_count
-  - item_age_years
-  - item_genre_multi_hot
-  - item_tag_embedding           # aggregated tag-genome vector
+  - genre_count
 
 interaction_features:
   - rating
   - timestamp
-  - user_item_genre_overlap
   - days_since_last_interaction
 
 spark:

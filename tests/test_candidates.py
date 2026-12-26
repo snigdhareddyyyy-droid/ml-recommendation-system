@@ -1,10 +1,9 @@
 import numpy as np
 import pandas as pd
 import pytest
-
 from recsys.data.id_mapping import original_ids_by_index
 from recsys.retrieval.ann_index import ANNIndex
-from recsys.retrieval.embedding_archive import EmbeddingArchive, FINGERPRINT_FIELDS
+from recsys.retrieval.embedding_archive import FINGERPRINT_FIELDS, EmbeddingArchive
 from recsys.retrieval.generate_candidates import generate_candidate_frame, validate_temporal_history
 
 

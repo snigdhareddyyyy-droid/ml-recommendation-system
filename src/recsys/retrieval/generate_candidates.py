@@ -17,7 +17,6 @@ from recsys.retrieval.embedding_archive import EmbeddingArchive, fingerprint
 from recsys.retrieval.search import search_unseen
 from recsys.utils.config import load_config
 
-
 CANDIDATE_COLUMNS = [
     "userId", "movieId", "userId_idx", "movieId_idx", "retrieval_rank",
     "retrieval_score", "label", "history_cutoff",
@@ -26,10 +25,11 @@ CANDIDATE_COLUMNS = [
 
 def validate_temporal_history(processed: Path, users: np.ndarray, items: np.ndarray):
     """Validate mapped/original pairs and find the train-only feature cutoff."""
-    limits = {}
+    limits: dict[str, tuple[int, int]] = {}
     columns = ["userId", "userId_idx", "movieId", "movieId_idx", "timestamp"]
     for split in ("train", "val"):
-        earliest, latest = None, None
+        earliest: int | None = None
+        latest: int | None = None
         source = pq.ParquetFile(processed / f"{split}.parquet")
         for batch in source.iter_batches(batch_size=1_000_000, columns=columns):
             frame = batch.to_pandas()
@@ -46,7 +46,7 @@ def validate_temporal_history(processed: Path, users: np.ndarray, items: np.ndar
                 batch_min, batch_max = int(timestamps.min()), int(timestamps.max())
                 earliest = batch_min if earliest is None else min(earliest, batch_min)
                 latest = batch_max if latest is None else max(latest, batch_max)
-        if earliest is None:
+        if earliest is None or latest is None:
             raise ValueError(f"{split} is empty")
         limits[split] = (earliest, latest)
     if limits["train"][1] >= limits["val"][0]:
@@ -69,14 +69,14 @@ def candidate_frame_from_queries(index, query_ids, query_vectors, seen, truth,
     if set(query_ids) != set(truth) or len(query_ids) != len(query_vectors):
         raise ValueError("Embedding queries and eligible label cohort differ")
     rows = []
-    for user, vector in zip(query_ids, query_vectors):
+    for user, vector in zip(query_ids, query_vectors, strict=True):
         user = int(user)
         if not truth[user] or truth[user] & seen.get(user, set()):
             raise ValueError("Candidate labels must be unseen eligible positives")
         result = search_unseen(index, vector, seen.get(user, set()), k)
         if not len(result.items):
             raise ValueError(f"No unseen candidates for eligible user {user}")
-        for rank, (item, score) in enumerate(zip(result.items, result.scores), 1):
+        for rank, (item, score) in enumerate(zip(result.items, result.scores, strict=True), 1):
             item = int(item)
             rows.append((int(original_users[user]), int(original_items[item]), user, item, rank,
                          float(score), int(item in truth[user]), history_cutoff))

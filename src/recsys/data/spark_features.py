@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql import functions as F
+from pyspark.sql import functions as sf
 from pyspark.sql.window import Window
 
 from recsys.retrieval.embedding_archive import fingerprint
@@ -46,26 +46,26 @@ def training_cutoff(processed: Path) -> int:
 def historical_ratings(ratings: DataFrame, cutoff: int) -> DataFrame:
     if not isinstance(cutoff, int) or cutoff <= 0:
         raise ValueError("cutoff must be a positive Unix timestamp")
-    return ratings.filter(F.col("timestamp") <= cutoff)
+    return ratings.filter(sf.col("timestamp") <= cutoff)
 
 
 def user_features(history: DataFrame, cutoff: int) -> DataFrame:
     return history.groupBy("userId").agg(
-        F.count("*").alias("user_activity_count"),
-        F.avg("rating").alias("user_mean_rating"),
-        F.stddev("rating").alias("user_rating_std"),
-        ((F.lit(cutoff) - F.max("timestamp")) / 86400).alias("user_recency_days"),
-        F.approx_count_distinct("movieId").alias("user_unique_items"),
+        sf.count("*").alias("user_activity_count"),
+        sf.avg("rating").alias("user_mean_rating"),
+        sf.stddev("rating").alias("user_rating_std"),
+        ((sf.lit(cutoff) - sf.max("timestamp")) / 86400).alias("user_recency_days"),
+        sf.approx_count_distinct("movieId").alias("user_unique_items"),
     )
 
 
 def item_features(history: DataFrame, movies: DataFrame) -> DataFrame:
     stats = history.groupBy("movieId").agg(
-        F.count("*").alias("item_popularity"),
-        F.avg("rating").alias("item_mean_rating"),
-        F.count("rating").alias("item_rating_count"),
+        sf.count("*").alias("item_popularity"),
+        sf.avg("rating").alias("item_mean_rating"),
+        sf.count("rating").alias("item_rating_count"),
     )
-    genres = movies.withColumn("genre_count", F.size(F.split("genres", "\\|")))
+    genres = movies.withColumn("genre_count", sf.size(sf.split("genres", "\\|")))
     return stats.join(genres.select("movieId", "genre_count"), "movieId", "left")
 
 
@@ -73,7 +73,7 @@ def interaction_features(history: DataFrame) -> DataFrame:
     window = Window.partitionBy("userId").orderBy("timestamp", "movieId")
     return history.withColumn(
         "days_since_last_interaction",
-        (F.col("timestamp") - F.lag("timestamp").over(window)) / 86400,
+        (sf.col("timestamp") - sf.lag("timestamp").over(window)) / 86400,
     ).na.fill({"days_since_last_interaction": 0.0})
 
 

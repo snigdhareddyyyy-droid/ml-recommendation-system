@@ -1,9 +1,6 @@
-"""Offline A/B test analysis.
+"""Compare supplied metric samples with Welch's t-test and bootstrap intervals.
 
-Compares a control policy (retrieval-only) against a treatment policy
-(retrieval + XGBoost re-ranking) on held-out interactions using Recall@10 /
-NDCG@10, and reports the relative lift with a two-proportion / bootstrap
-significance test so we only ship arms with a statistically meaningful gain.
+The command-line example uses synthetic per-user Recall@10 samples.
 """
 
 from __future__ import annotations
@@ -54,6 +51,7 @@ def main() -> None:  # pragma: no cover - CLI entry point
     rng = np.random.default_rng(0)
     control = rng.normal(0.35, 0.1, 5000).clip(0, 1)
     treatment = rng.normal(0.41, 0.1, 5000).clip(0, 1)
+    print("Synthetic A/B demonstration")
     result = compare(control, treatment, "recall@10")
     print(result)
     print("95% CI (treatment):", bootstrap_ci(treatment))

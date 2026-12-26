@@ -12,7 +12,6 @@ two_tower:
   item_hidden: [256, 128]
   dropout: 0.1
   temperature: 0.07          # InfoNCE temperature
-  num_negatives: 4
   learning_rate: 0.001
   weight_decay: 0.00001
   batch_size: 4096
@@ -20,7 +19,7 @@ two_tower:
   eval_k: [10, 20, 50]
 
 ranker:
-  objective: rank:ndcg           # selected on held-out validation query groups
+  # train_ranker compares rank:pairwise and rank:ndcg by default.
   eval_metric: ndcg@10-           # zero score for groups without retrieved positives
   max_depth: 8
   eta: 0.1

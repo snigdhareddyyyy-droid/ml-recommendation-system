@@ -10,19 +10,18 @@ from pathlib import Path
 import pandas as pd
 import torch
 
-from recsys.models.two_tower import TwoTower
 from recsys.evaluation.evaluate_two_tower import (
     recommend_two_tower,
 )
+from recsys.evaluation.metrics import evaluate_recommendations
+from recsys.evaluation.protocol import build_eval_sets
+from recsys.models.two_tower import TwoTower
 from recsys.training.positive_index import (
     TrainingPositiveIndex,
 )
-from recsys.evaluation.protocol import build_eval_sets
-from recsys.evaluation.metrics import evaluate_recommendations
 from recsys.utils.config import load_config
 from recsys.utils.logging import get_logger
 from recsys.utils.seed import set_seed
-
 
 log = get_logger(__name__)
 
@@ -303,7 +302,6 @@ def train():
         temperature=tt["temperature"],
     ).to(device)
 
-    # ADD CHANGE 4 HERE
     if args.zero_bias_init:
 
         initialize_zero_bias(

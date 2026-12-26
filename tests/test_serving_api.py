@@ -4,7 +4,6 @@ import threading
 import httpx
 import pytest
 from fastapi.testclient import TestClient
-
 from recsys.serving.app import create_app
 
 

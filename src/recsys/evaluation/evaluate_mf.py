@@ -5,9 +5,9 @@ from pathlib import Path
 import pandas as pd
 import torch
 
-from recsys.models.matrix_factorization import MatrixFactorization
 from recsys.evaluation.metrics import evaluate_recommendations
 from recsys.evaluation.protocol import build_eval_sets
+from recsys.models.matrix_factorization import MatrixFactorization
 from recsys.utils.config import load_config
 
 
@@ -95,7 +95,8 @@ def recommend_mf(
         # Remove masked items if fewer than k
         # eligible movies are available
         for user, vals, ids in zip(
-            batch, values, indices
+            batch, values, indices,
+            strict=True,
         ):
             valid = torch.isfinite(vals)
 

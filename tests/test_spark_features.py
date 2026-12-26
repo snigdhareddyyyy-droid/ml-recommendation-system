@@ -1,11 +1,14 @@
 import pandas as pd
 import pytest
-
 from pyspark.sql import SparkSession
-
 from recsys.data.spark_features import (
-    historical_ratings, interaction_features, item_features, training_cutoff, user_features,
+    historical_ratings,
+    interaction_features,
+    item_features,
+    training_cutoff,
+    user_features,
 )
+from recsys.utils.config import load_config
 
 
 @pytest.fixture(scope="module")
@@ -24,16 +27,23 @@ def test_historical_features_exclude_future_and_use_cutoff(spark):
         ["userId", "movieId", "rating", "timestamp"])
     movies = spark.createDataFrame([(501, "A|B"), (502, "A"), (503, "B")], ["movieId", "genres"])
     history = historical_ratings(ratings, 259200)
-    users = {row.userId: row for row in user_features(history, 259200).collect()}
+    schema = load_config().features
+    user_snapshot = user_features(history, 259200)
+    assert set(user_snapshot.columns) == {"userId", *schema.user_features}
+    users = {row.userId: row for row in user_snapshot.collect()}
     assert set(users) == {100, 200}
     assert users[100].user_activity_count == 2
     assert users[100].user_mean_rating == 3.0
     assert users[100].user_recency_days == 1.0
-    items = {row.movieId: row for row in item_features(history, movies).collect()}
+    item_snapshot = item_features(history, movies)
+    assert set(item_snapshot.columns) == {"movieId", *schema.item_features}
+    items = {row.movieId: row for row in item_snapshot.collect()}
     assert set(items) == {501, 502}
     assert items[501].item_popularity == 1
     assert items[501].genre_count == 2
-    rows = interaction_features(history).collect()
+    interaction_snapshot = interaction_features(history)
+    assert set(interaction_snapshot.columns) == {"userId", "movieId", *schema.interaction_features}
+    rows = interaction_snapshot.collect()
     assert len(rows) == 3
     assert max(row.timestamp for row in rows) == 172800
     assert next(row for row in rows if row.timestamp == 172800).days_since_last_interaction == 1.0

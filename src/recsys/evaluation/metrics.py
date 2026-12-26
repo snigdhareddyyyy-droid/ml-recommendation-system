@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
+
 def _relevance_at_k(
     recommended: list[int],
     relevant: set[int],

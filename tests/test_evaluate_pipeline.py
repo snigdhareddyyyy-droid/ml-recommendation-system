@@ -1,6 +1,5 @@
 import pandas as pd
 import pytest
-
 from recsys.evaluation.evaluate import compare_recommendations
 from recsys.evaluation.protocol import load_eval_sets
 

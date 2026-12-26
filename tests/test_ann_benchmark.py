@@ -1,5 +1,4 @@
 import pytest
-
 from recsys.evaluation.benchmark_ann import neighbor_recall, select_configuration
 
 

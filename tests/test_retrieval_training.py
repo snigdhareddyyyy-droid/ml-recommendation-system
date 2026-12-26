@@ -2,9 +2,9 @@
 import math
 
 import torch
-
 from recsys.models.two_tower import TwoTower
 from recsys.training.train_retrieval import (
+    initialize_zero_bias,
     select_device,
     train_one_epoch,
 )
@@ -57,7 +57,7 @@ def test_two_tower_training_epoch():
     # Verify actual parameter updates
     assert any(
         not torch.equal(old, new)
-        for old, new in zip(before, model.parameters())
+        for old, new in zip(before, model.parameters(), strict=True)
     )
 
 
@@ -94,10 +94,6 @@ def test_limited_training_steps():
     assert samples == 2
     assert steps == 1
 
-from recsys.training.train_retrieval import (
-    initialize_zero_bias,
-)
-
 
 def test_zero_bias_initialization():
 
@@ -123,7 +119,8 @@ def test_zero_bias_initialization():
     initialize_zero_bias(model)
 
     for layer, original in zip(
-        layers, original_weights
+        layers, original_weights,
+        strict=True,
     ):
 
         assert torch.count_nonzero(layer.bias) == 0

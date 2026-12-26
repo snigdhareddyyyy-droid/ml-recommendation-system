@@ -12,7 +12,7 @@ from recsys.retrieval.embedding_archive import fingerprint, validate_ids
 
 
 def positive_int(value, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value <= 0:
+    if isinstance(value, bool) or not isinstance(value, int | np.integer) or value <= 0:
         raise ValueError(f"{name} must be a positive integer")
     return int(value)
 
@@ -51,7 +51,7 @@ class ANNIndex:
         self.fingerprints: dict[str, str] = {}
 
     def build(self, embeddings: np.ndarray, item_ids: np.ndarray, *,
-              fingerprints: dict[str, str] | None = None) -> "ANNIndex":
+              fingerprints: dict[str, str] | None = None) -> ANNIndex:
         vectors = normalized_vectors(embeddings, self.dim)
         validate_ids(item_ids, "item_ids")
         if len(item_ids) != len(vectors) or (item_ids > np.iinfo(np.int64).max).any():
@@ -59,6 +59,7 @@ class ANNIndex:
         if self.index_type == "FlatIP":
             index = faiss.IndexFlatIP(self.dim)
         else:
+            assert self.nlist is not None and self.nprobe is not None
             if self.nlist > len(vectors):
                 raise ValueError("nlist must not exceed the number of vectors")
             quantizer = faiss.IndexFlatIP(self.dim)
@@ -79,7 +80,7 @@ class ANNIndex:
         queries = normalized_vectors(queries, self.dim)
         params = None
         if nprobe is not None:
-            if self.index_type != "IVFFlat":
+            if self.nlist is None:
                 raise ValueError("nprobe applies only to IVFFlat")
             nprobe = positive_int(nprobe, "nprobe")
             if nprobe > self.nlist:
@@ -94,7 +95,7 @@ class ANNIndex:
         return scores, mapped_ids
 
     def set_nprobe(self, nprobe: int) -> None:
-        if self.index_type != "IVFFlat":
+        if self.nlist is None:
             raise ValueError("nprobe applies only to IVFFlat")
         nprobe = positive_int(nprobe, "nprobe")
         if nprobe > self.nlist:
@@ -139,7 +140,7 @@ class ANNIndex:
 
     @classmethod
     def load(cls, index_path: str | Path, ids_path: str | Path, nprobe: int | None = None,
-             *, expected_fingerprints: dict[str, str] | None = None) -> "ANNIndex":
+             *, expected_fingerprints: dict[str, str] | None = None) -> ANNIndex:
         index_path, ids_path = Path(index_path), Path(ids_path)
         with cls.metadata_path(index_path).open(encoding="utf-8") as source:
             metadata = json.load(source)
@@ -169,7 +170,7 @@ class ANNIndex:
             raise ValueError("Flat index does not match metadata")
         obj.index = index
         obj.item_ids = ids
-        if obj.index_type == "IVFFlat":
+        if obj.nprobe is not None:
             obj.set_nprobe(obj.nprobe if nprobe is None else nprobe)
         elif nprobe is not None:
             raise ValueError("nprobe applies only to IVFFlat")

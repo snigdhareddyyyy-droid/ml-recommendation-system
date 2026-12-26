@@ -1,9 +1,7 @@
 import numpy as np
 import pytest
-
 from recsys.retrieval.ann_index import ANNIndex
 from recsys.retrieval.search import search_unseen
-
 
 VECTORS = np.array([[1, 0], [.98, .2], [.8, .6], [0, 1], [-1, 0]], dtype=np.float32)
 IDS = np.array([10, 20, 30, 40, 50])

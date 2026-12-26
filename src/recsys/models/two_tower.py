@@ -2,15 +2,15 @@
 
 A user tower and an item tower each map their inputs into a shared embedding
 space; relevance is the dot product of the L2-normalized tower outputs. Training
-uses in-batch sampled-softmax (InfoNCE) with a temperature, which gives strong
-candidate-generation Recall while keeping inference to a single ANN lookup.
+uses in-batch sampled-softmax (InfoNCE) with a temperature and optional
+known-positive masking. The inference bundle uses precomputed vectors.
 """
 
 from __future__ import annotations
 
 import torch
-import torch.nn.functional as F
 from torch import nn
+from torch.nn import functional
 
 
 class Tower(nn.Module):
@@ -32,7 +32,7 @@ class Tower(nn.Module):
     def forward(self, ids: torch.Tensor) -> torch.Tensor:
         x = self.embedding(ids)
         x = self.mlp(x)
-        return F.normalize(x, dim=-1)
+        return functional.normalize(x, dim=-1)
 
 
 class TwoTower(nn.Module):
@@ -51,12 +51,11 @@ class TwoTower(nn.Module):
         self.user_tower = Tower(num_users, embedding_dim, user_hidden or [256, 128], dropout)
         self.item_tower = Tower(num_items, embedding_dim, item_hidden or [256, 128], dropout)
 
-    def forward(self, users: torch.Tensor, items: torch.Tensor) -> torch.Tensor:
+    def forward(self, users: torch.Tensor, items: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         u = self.user_tower(users)
         i = self.item_tower(items)
         return u, i
 
-    
     def info_nce_loss(
         self,
         users: torch.Tensor,
@@ -92,7 +91,7 @@ class TwoTower(nn.Module):
                 torch.finfo(logits.dtype).min,
             )
 
-        return F.cross_entropy(logits, labels)
+        return functional.cross_entropy(logits, labels)
 
 
     @torch.no_grad()

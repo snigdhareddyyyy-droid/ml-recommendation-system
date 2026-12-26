@@ -1,15 +1,15 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77.0.3", "packaging>=24.2", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "recsys"
 version = "0.1.0"
 description = "End-to-end MLOps recommendation system (two-tower retrieval + XGBoost ranking)"
-authors = [{ name = "Harsh Rao", email = "harshraocodesup@gmail.com" }]
 maintainers = [{ name = "Snigdha Reddy Komrelly" }]
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dynamic = ["dependencies"]
 
@@ -26,7 +26,13 @@ target-version = ["py310"]
 [tool.ruff]
 line-length = 100
 target-version = "py310"
+
+[tool.ruff.lint]
 extend-select = ["I", "N", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# Keep the ranker API compatible with callers using matrix argument names.
+"src/recsys/models/ranker.py" = ["N803"]
 
 [tool.mypy]
 python_version = "3.10"

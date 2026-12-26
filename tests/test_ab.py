@@ -1,5 +1,4 @@
 import numpy as np
-
 from recsys.evaluation.ab_test import bootstrap_ci, compare
 from recsys.serving.ab import ABRouter
 
