@@ -174,8 +174,8 @@ its report were retained as the initial verification.
 manifests. The image uses one unprivileged inference worker and dedicated runtime
 dependencies; Compose and Kubernetes mount the data and artifacts read-only.
 Kubernetes uses separate readiness, startup and liveness probes and CPU-based
-autoscaling. The Docker daemon was unavailable during the initial verification. The
-follow-up below covers Compose runtime behavior. Kubernetes runtime remains unverified.
+autoscaling. The Docker daemon was unavailable during the initial verification. Follow-up
+sections below cover the Compose and Kubernetes runtime checks.
 
 ### Measured HTTP throughput and latency
 
@@ -245,5 +245,48 @@ The verification containers were stopped after the run.
 
 This is a single-worker comparison from the same Mac, using a previously
 recorded native baseline. The container path includes Docker Desktop networking
-and all four Compose services were active. Kubernetes and production capacity
-remain unmeasured.
+and all four Compose services were active. The Kubernetes follow-up below
+measures the three-replica local deployment.
+
+### Kubernetes deployment verification
+
+Created an isolated, single-node kind v0.30.0 cluster running Kubernetes
+v1.34.0 on Docker Desktop. The cluster used the exact Linux ARM64 serving
+image from the Compose benchmark. A temporary local PersistentVolume bound
+the checked-in claim and mounted 31 SHA-256-verified serving files read-only. The original manifest fingerprint
+matched the Compose run. [kind release](https://github.com/kubernetes-sigs/kind/releases/tag/v0.30.0)
+
+The Deployment rolled out with three ready replicas and zero API container
+restarts.
+Both the ClusterIP Service and a temporary loopback-only NodePort listed the
+ready endpoints. Live checks covered readiness, liveness, request validation,
+original IDs, seen-positive exclusion and control, treatment and cold-start
+recommendations. Metrics Server v0.8.0 verified the local kubelet certificate
+and supplied CPU readings to the active HPA. Reported mean pod CPU utilization
+was 0% of request (3 millicores) before the run and 28% (142 millicores) at the
+post-run check. The HPA stayed at three replicas. Six deployment, API and
+load-generator tests passed. [Metrics Server release](https://github.com/kubernetes-sigs/metrics-server/releases/tag/v0.8.0)
+
+The timed path was the host loopback mapping to the Kubernetes NodePort.
+The Ingress resource passed server-side validation. Ingress routing was outside
+this run. The workload matched the prior runs at 500 offered RPS over 30 seconds
+with three seconds of warm-up, 32 client slots, seed 42, `k=10`, seen exclusion
+and a 2% cold-user probability. Latency percentiles cover successful HTTP responses.
+
+| Environment | Successful RPS | Errors | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Local Uvicorn (1 worker) | 499.83 | 5 (0.033%) | 1.51 | 1.76 | 1.97 |
+| Docker Compose (1 worker) | 499.62 | 11 (0.073%) | 2.45 | 3.48 | 4.53 |
+| Kubernetes kind (3 replicas) | 500.00 | 0 (0.000%) | 2.26 | 3.30 | 3.69 |
+
+Kubernetes completed all 15,000 timed requests with zero HTTP or transport
+failures and zero client drops. Per-pod Prometheus counters accounted for
+16,500 warm-up and timed requests. The replicas handled 12,474, 3,991 and 35
+requests, so the busiest replica served 75.6% of the traffic. The local and
+Compose runs each used one worker. The Kubernetes run measured three replicas
+on one node through the Docker Desktop and NodePort network path.
+
+The raw report, comparison, rollout checks, HPA status, pod counters, staged
+artifact fingerprints and applied overlay are in
+`artifacts/retrieval_masked_v1/kubernetes_benchmark_v1/`. The temporary kind
+node was stopped after collecting the evidence.
