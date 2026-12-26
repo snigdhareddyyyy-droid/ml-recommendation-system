@@ -2,7 +2,7 @@
 
 ## Model details
 
-- **Owner**: Harsh Rao
+- **Owner**: Snigdha Reddy Komrelly
 - **Task**: Top-K movie recommendation (implicit feedback)
 - **Stages**: two-tower embedding retrieval (PyTorch) → XGBoost `rank:ndcg` re-ranking
 - **Training data**: MovieLens-25M, ratings ≥ 4.0 treated as implicit positives,
