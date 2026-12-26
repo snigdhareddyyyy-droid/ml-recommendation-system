@@ -4,54 +4,106 @@
   "schemaVersion": 39,
   "timezone": "browser",
   "refresh": "10s",
-  "time": { "from": "now-1h", "to": "now" },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
   "panels": [
     {
       "id": 1,
-      "title": "p99 Latency (ms)",
+      "title": "Successful recommendation handler latency",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
-      "fieldConfig": { "defaults": { "unit": "ms", "thresholds": { "steps": [
-        { "color": "green", "value": null }, { "color": "red", "value": 60 } ] } } },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "thresholds": {
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 60
+              }
+            ]
+          }
+        }
+      },
       "targets": [
-        { "expr": "1000 * histogram_quantile(0.99, sum(rate(recsys_request_latency_seconds_bucket[5m])) by (le))",
-          "legendFormat": "p99" },
-        { "expr": "1000 * histogram_quantile(0.50, sum(rate(recsys_request_latency_seconds_bucket[5m])) by (le))",
-          "legendFormat": "p50" }
+        {
+          "expr": "1000 * histogram_quantile(0.5, sum by (le) (rate(recsys_request_latency_seconds_bucket{status=\"200\"}[5m])))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(recsys_request_latency_seconds_bucket{status=\"200\"}[5m])))",
+          "legendFormat": "p95"
+        },
+        {
+          "expr": "1000 * histogram_quantile(0.99, sum by (le) (rate(recsys_request_latency_seconds_bucket{status=\"200\"}[5m])))",
+          "legendFormat": "p99"
+        }
       ]
     },
     {
       "id": 2,
-      "title": "Request Rate (RPS) by Variant",
+      "title": "Successful recommendation throughput",
       "type": "timeseries",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
       "targets": [
-        { "expr": "sum(rate(recsys_requests_total[1m])) by (variant)", "legendFormat": "{{variant}}" }
+        {
+          "expr": "sum by (variant) (rate(recsys_requests_total{status=\"200\"}[1m]))",
+          "legendFormat": "{{variant}}"
+        }
       ]
     },
     {
       "id": 3,
-      "title": "Dataset Drift",
-      "type": "stat",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 },
-      "targets": [ { "expr": "recsys_dataset_drift" } ]
+      "title": "Recommendation 5xx share",
+      "type": "timeseries",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(recsys_requests_total{status=~\"5..\"}[5m])) / sum(rate(recsys_requests_total[5m]))"
+        }
+      ]
     },
     {
       "id": 4,
-      "title": "Share of Drifted Features",
-      "type": "gauge",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 },
-      "fieldConfig": { "defaults": { "min": 0, "max": 1 } },
-      "targets": [ { "expr": "recsys_drift_share" } ]
-    },
-    {
-      "id": 5,
-      "title": "Offline Recall@10",
+      "title": "Ready inference workers",
       "type": "stat",
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 },
-      "fieldConfig": { "defaults": { "thresholds": { "steps": [
-        { "color": "red", "value": null }, { "color": "green", "value": 0.41 } ] } } },
-      "targets": [ { "expr": "recsys_offline_recall_at_10" } ]
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "targets": [
+        {
+          "expr": "sum(recsys_ready)"
+        }
+      ]
     }
   ]
 }

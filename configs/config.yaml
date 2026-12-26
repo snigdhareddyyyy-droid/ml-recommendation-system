@@ -17,6 +17,9 @@ data:
   rating_threshold: 4.0          # implicit-positive cutoff
   test_holdout_days: 30          # temporal split
 
+serving:
+  manifest: artifacts/serving_manifest.json
+
 mlflow:
   tracking_uri: http://localhost:5000
   experiment: movielens-recsys

@@ -1,4 +1,11 @@
 # Model hyperparameters
+matrix_factorization:
+  embedding_dim: 64
+  learning_rate: 0.001
+  weight_decay: 0.00001
+  batch_size: 4096
+  epochs: 15
+
 two_tower:
   embedding_dim: 64
   user_hidden: [256, 128]
@@ -13,8 +20,8 @@ two_tower:
   eval_k: [10, 20, 50]
 
 ranker:
-  objective: rank:pairwise
-  eval_metric: ndcg@10
+  objective: rank:ndcg           # selected on held-out validation query groups
+  eval_metric: ndcg@10-           # zero score for groups without retrieved positives
   max_depth: 8
   eta: 0.1
   subsample: 0.8
@@ -25,6 +32,6 @@ ranker:
 
 retrieval:
   index_type: IVFFlat
-  nlist: 4096
-  nprobe: 64
+  nlist: 32                   # selected on MovieLens validation benchmark
+  nprobe: 32
   top_k: 200

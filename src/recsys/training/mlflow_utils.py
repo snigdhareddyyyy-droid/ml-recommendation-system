@@ -29,9 +29,9 @@ def log_metrics(metrics: dict, step: int | None = None) -> None:
     mlflow.log_metrics(metrics, step=step)
 
 
-def register_model(local_path: str, artifact_path: str, registered_name: str) -> None:
-    """Log an artifact and register it in the MLflow Model Registry."""
-    mlflow.log_artifact(local_path, artifact_path=artifact_path)
-    uri = f"runs:/{mlflow.active_run().info.run_id}/{artifact_path}"
-    mlflow.register_model(uri, registered_name)
-    log.info("Registered model %s from %s", registered_name, uri)
+
+def register_logged_model(model_uri: str, registered_name: str, tags: dict[str, str]):
+    """Register a logged MLflow flavor and return its registry version."""
+    version = mlflow.register_model(model_uri, registered_name, tags=tags)
+    log.info("Registered %s version %s from %s", registered_name, version.version, model_uri)
+    return version

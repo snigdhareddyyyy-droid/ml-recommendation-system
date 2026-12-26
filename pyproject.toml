@@ -7,6 +7,7 @@ name = "recsys"
 version = "0.1.0"
 description = "End-to-end MLOps recommendation system (two-tower retrieval + XGBoost ranking)"
 authors = [{ name = "Harsh Rao", email = "harshraocodesup@gmail.com" }]
+maintainers = [{ name = "Snigdha Reddy Komrelly" }]
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"

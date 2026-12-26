@@ -36,6 +36,24 @@ class BPRDataset(Dataset):
         self.num_items = num_items
         self._rng = np.random.default_rng(seed)
         self._seen = frame.groupby("userId_idx").movieId_idx.agg(set).to_dict()
+        if num_items <= 0:
+            raise ValueError("num_items must be positive")
+
+        eligible_users = {
+            user
+            for user, seen_items in self._seen.items()
+            if len(seen_items) < num_items
+        }
+
+        mask = np.isin(
+            self.users, list(eligible_users)
+        )
+
+        self.users = self.users[mask]
+        self.items = self.items[mask]
+
+        if len(self.users) == 0:
+            raise ValueError("No valid BPR triplets available")
 
     def __len__(self) -> int:
         return len(self.users)

@@ -4,14 +4,17 @@ services:
     image: recsys-serving:latest
     container_name: recsys-api
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
-      - RECSYS_LOG_LEVEL=INFO
-      - MLFLOW_TRACKING_URI=http://mlflow:5000
+      RECSYS_LOG_LEVEL: INFO
+      RECSYS_SERVING_MANIFEST: /app/artifacts/serving_manifest.json
+      RECSYS_MAX_INFLIGHT: "8"
     volumes:
       - ./artifacts:/app/artifacts:ro
-    depends_on:
-      - mlflow
+      - ./data:/app/data:ro
+    read_only: true
+    tmpfs:
+      - /tmp
     restart: unless-stopped
 
   mlflow:
@@ -20,9 +23,9 @@ services:
     command: >
       mlflow server --host 0.0.0.0 --port 5000
       --backend-store-uri sqlite:////mlflow/mlflow.db
-      --default-artifact-root /mlflow/artifacts
+      --serve-artifacts --artifacts-destination /mlflow/artifacts
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     volumes:
       - mlflow-data:/mlflow
 
@@ -30,18 +33,16 @@ services:
     image: prom/prometheus:v2.51.0
     container_name: recsys-prometheus
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
-    depends_on:
-      - api
 
   grafana:
     image: grafana/grafana:10.4.1
     container_name: recsys-grafana
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=admin
       - GF_USERS_ALLOW_SIGN_UP=false
