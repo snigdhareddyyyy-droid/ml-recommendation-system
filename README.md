@@ -1,8 +1,7 @@
 # MovieLens Recommendation System
 
 A MovieLens-25M recommendation system with two-tower retrieval, FAISS search,
-XGBoost re-ranking, and FastAPI serving. The original MIT-licensed implementation
-is by **Harsh Rao**. **Snigdha Reddy Komrelly** maintains the engineering extension.
+XGBoost re-ranking, and FastAPI serving.
 
 ## Engineering improvements
 
