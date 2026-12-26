@@ -1,5 +1,7 @@
 # MovieLens Recommendation System
 
+[![CI status on main](https://github.com/snigdhareddyyyy-droid/ml-recommendation-system/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/snigdhareddyyyy-droid/ml-recommendation-system/actions/workflows/ci.yml)
+
 An end-to-end movie recommender built on **MovieLens-25M**. Given a MovieLens
 user ID, the FastAPI service retrieves up to **200 candidate movies** with
 FAISS and returns the top `k` movie IDs and scores. The treatment arm uses
