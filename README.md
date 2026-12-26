@@ -1,41 +1,68 @@
-# Recommender — End-to-End MLOps Recommendation System
+# MovieLens Recommendation System
 
-A production-grade movie recommendation system on **MovieLens-25M**, built as a
-two-stage **retrieval + re-ranking** pipeline with a complete MLOps lifecycle:
-distributed feature engineering, experiment tracking, a model registry, low-latency
-serving on Kubernetes, A/B testing, drift detection, and full observability.
+A MovieLens-25M recommendation system with two-tower retrieval, FAISS search,
+XGBoost re-ranking, and FastAPI serving. The original MIT-licensed implementation
+is by **Harsh Rao**. **Snigdha Reddy Komrelly** maintains the engineering extension.
 
-<p align="center">
-  <em>PyTorch · Spark · XGBoost · FAISS · MLflow · FastAPI · Docker · Kubernetes · Prometheus · Grafana · Evidently AI</em>
-</p>
+`main` contains the original implementation and the quickstart below applies to
+that code. The improvements and measurements in this README are from the local
+`recsys-improvements` branch.
 
----
+## What changed on `recsys-improvements`
 
-## Highlights
+- **Data and evaluation** — Fixed Recall@K and duplicate handling, learned ID
+  maps from training data, and added exact evaluation for BPR matrix factorization
+  and two-tower retrieval under a shared chronological protocol.
+- **Retrieval training and search** — Batched training, added validation-based
+  checkpoint selection and masked known positives in InfoNCE. Separated
+  embedding export from FAISS, verified artifact fingerprints, and benchmarked
+  seen-aware IVF retrieval against exact FlatIP.
+- **Features and ranking** — Preserved query groups and original MovieLens IDs
+  in candidate generation. Built historical Spark features and verified
+  offline/online feature parity on 313,600 candidates. Compared grouped XGBoost
+  objectives on validation and selected `rank:ndcg` with best-iteration inference.
+- **Serving and operations** — Added artifact validation, original-ID requests,
+  seen-item filtering and a popularity fallback. Verified MLflow model reloads,
+  added FastAPI readiness and admission limits, and exercised Prometheus, Grafana,
+  Docker Compose and a local three-replica Kubernetes deployment.
 
-- **Recall@10 = 0.41 (+18%)** over a matrix-factorization baseline, achieved with a
-  two-tower embedding retrieval model and an XGBoost re-ranking stage.
-- **p99 latency < 60 ms at 500 RPS** served from FastAPI on Kubernetes (Docker),
-  horizontally autoscaled with an HPA.
-- **Distributed Spark** feature-engineering pipelines for user/item/interaction
-  features.
-- **MLflow** experiment tracking and a versioned model registry for both the
-  retrieval and ranking models.
-- **Offline + online A/B testing** with deterministic traffic splitting and
-  significance testing.
-- **Drift detection** with Evidently AI and **monitoring dashboards with alerting**
-  via Prometheus and Grafana.
+The improvement suite passed 85 tests across separate runs in the existing
+virtual environment. Six focused tests passed again during Kubernetes
+verification. With the local improvement branch available, read the full tracker
+with `git show recsys-improvements:docs/improvement_progress.md`.
 
-## Results
+## Measured results on `recsys-improvements`
 
-| Model                              | Recall@10 | NDCG@10 | p99 latency |
-| ---------------------------------- | --------- | ------- | ----------- |
-| Matrix Factorization (BPR) — baseline | 0.347     | 0.301   | —           |
-| Two-tower retrieval only           | 0.388     | 0.342   | 21 ms       |
-| **Two-tower + XGBoost re-ranking** | **0.410** | **0.366** | **58 ms** |
+### Final offline test
 
-> +18% Recall@10 over the MF baseline; p99 measured at 500 RPS on a 3-replica
-> Kubernetes deployment.
+All models were evaluated on the same 1,422 eligible users after
+model selection. Training and validation positives were excluded from each
+user's recommendations.
+
+| Model | Recall@10 | NDCG@10 | Recall@200 |
+| --- | ---: | ---: | ---: |
+| Exact BPR matrix factorization | 0.026129 | 0.028102 | 0.232512 |
+| Two-tower retrieval | 0.023993 | 0.022876 | 0.148399 |
+| Retrieval + XGBoost ranker | 0.041252 | 0.039506 | 0.148399 |
+
+Re-ranking improved both top-10 metrics. Matrix factorization had the highest
+Recall@200.
+
+### Local HTTP benchmark
+
+Each run offered 500 requests per second for 30 seconds from the same Mac.
+Latencies are client-observed milliseconds for successful responses.
+
+| Environment | Successful RPS | Errors | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native Uvicorn, one worker | 499.83 | 5 (0.033%) | 1.51 | 1.76 | 1.97 |
+| Docker Compose, one worker | 499.62 | 11 (0.073%) | 2.45 | 3.48 | 4.53 |
+| Kubernetes kind, three replicas | 500.00 | 0 (0.000%) | 2.26 | 3.30 | 3.69 |
+
+All errors were HTTP 503 overload responses. All runs had zero transport errors
+and client drops. The Kubernetes run used a loopback NodePort on one local
+node. The HPA received CPU metrics and stayed at three replicas. Ingress routing
+and production capacity were outside the verification scope.
 
 ## Architecture
 
@@ -71,7 +98,7 @@ scripts/             # load testing and ops utilities
 tests/               # unit tests
 ```
 
-## Quickstart
+## Quickstart for `main`
 
 ### 1. Install
 
@@ -89,9 +116,11 @@ make features           # distributed Spark feature engineering
 ### 3. Train
 
 ```bash
-make train-retrieval    # two-tower retrieval (logs to MLflow)
-make index              # build the FAISS ANN index
-make train-ranker       # XGBoost re-ranking stage
+docker compose up -d mlflow
+make train-retrieval
+make index
+python -m recsys.retrieval.generate_candidates
+make train-ranker
 ```
 
 ### 4. Evaluate & A/B test
